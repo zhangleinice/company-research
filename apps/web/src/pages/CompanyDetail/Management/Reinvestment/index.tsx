@@ -20,7 +20,7 @@ export function ReinvestmentModule({
   const { info } = capitalInformation(research);
   return (
     <section data-analysis-module="reinvestment">
-      <Card className="analysis-module" title="Business Investment · 业务投资">
+      <Card className="analysis-module" title="再投资">
         <Space orientation="vertical" size={24} className="full-width">
           <Typography.Text type="secondary">{period}</Typography.Text>
           <AllocationCards

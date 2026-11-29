@@ -45,7 +45,6 @@ async function main() {
         db.company.findFirstOrThrow({ where: { ticker } }),
       getCompanyFacts: forbidden,
     },
-    { getJson: forbidden },
     db,
   );
   const report = {

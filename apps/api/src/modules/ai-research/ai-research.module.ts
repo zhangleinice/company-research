@@ -1,3 +1,13 @@
+import { IncrementalResearchService } from './incremental-research.service';
+import { MaterialEventsController } from './material-events.controller';
+import { MaterialEventsService } from './material-events.service';
+import { MaterialEventsModel } from './material-events-model';
+import { QuarterlyResearchController } from './quarterly-research.controller';
+import { QuarterlyResearchService } from './quarterly-research.service';
+import { QuarterlyResearchModel } from './quarterly-research-model';
+import { AnnualResearchController } from './annual-research.controller';
+import { AnnualResearchService } from './annual-research.service';
+import { AnnualResearchModel } from './annual-research-model';
 import { RevenueModule } from '../revenue/revenue.module';
 import {
   Module,
@@ -58,7 +68,24 @@ export class CompanyUpdateController {
 }
 @Module({
   imports: [SecModule, PrismaModule, CompanyModule, RevenueModule],
-  controllers: [AiResearchController, CompanyUpdateController],
-  providers: [AiResearchService, SummaryModel, CompanyUpdateService],
+  controllers: [
+    AiResearchController,
+    CompanyUpdateController,
+    AnnualResearchController,
+    QuarterlyResearchController,
+    MaterialEventsController,
+  ],
+  providers: [
+    AiResearchService,
+    SummaryModel,
+    CompanyUpdateService,
+    IncrementalResearchService,
+    AnnualResearchService,
+    AnnualResearchModel,
+    QuarterlyResearchService,
+    QuarterlyResearchModel,
+    MaterialEventsService,
+    MaterialEventsModel,
+  ],
 })
 export class AiResearchModule {}

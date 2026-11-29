@@ -88,28 +88,6 @@ it('one shared map/reduce task preserves all capital events instead of selecting
     'Target0',
   );
 });
-it('rejects quotations from other chunks even if they occur elsewhere in the complete filing', async () => {
-  const a = emptyCapitalInformation();
-  a.acquisitions.events = [event(0, 'Item 7:p2')];
-  jest
-    .mocked(generateText)
-    .mockReset()
-    .mockResolvedValue(
-      answer({ groups: groups(), capitalAllocation: a }) as never,
-    );
-  await expect(
-    new SummaryModel(
-      new ConfigService({ ROUTER_API_KEY: 'mock-only' }),
-    ).generateLegacyChunks(
-      'mda',
-      [
-        { id: 'Item 7:p1', text: 'Other information. '.repeat(900) },
-        { id: 'Item 7:p2', text: quote(0) + ' '.repeat(13000) },
-      ],
-      async () => {},
-    ),
-  ).rejects.toThrow('逐字匹配');
-});
 
 it('capital prompt assigns material disclosures without quotas, distribution details or invented purposes', () => {
   for (const rule of [

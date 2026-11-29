@@ -1,12 +1,7 @@
-import type { DepreciationDisclosure } from '../financials/depreciation-amortization';
 import {
   quarterlyRoicHistory,
   annualRoicHistory,
 } from '../financials/annual-roic';
-import {
-  hasDebtBalanceFacts,
-  type DebtDisclosure,
-} from '../financials/debt-disclosure';
 import {
   BadGatewayException,
   BadRequestException,
@@ -18,7 +13,6 @@ import {
 } from '@nestjs/common';
 import { SecModule } from '../sec/sec.module';
 import { SecService } from '../sec/sec.service';
-import { SecClient } from '../sec/sec.client';
 import { PrismaModule } from '../prisma/prisma.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { valuationBaseline } from './baseline';
@@ -33,7 +27,6 @@ import type { Prisma } from '@prisma/client';
 export class ValuationController {
   constructor(
     private readonly sec: SecService,
-    private readonly client: SecClient,
     private readonly db: PrismaService,
   ) {}
   @Get() baseline(@Param('ticker') ticker: string) {
@@ -226,29 +219,20 @@ export class ValuationController {
         if (cache && !refresh)
           return withResearchFcff(cache.data as unknown as ValuationBaseline);
         try {
-          const facts = await this.sec.getCompanyFacts(company.cik);
-          const sub = await this.client.getJson(
-            `https://data.sec.gov/submissions/CIK${company.cik}.json`,
-          );
-          let disclosures: DebtDisclosure[] = [];
-          let depreciationDisclosures: DepreciationDisclosure[] = [];
-          if (hasDebtBalanceFacts(facts)) {
-            try {
-              const evidence = await this.sec.getDebtDisclosures(company.cik);
-              disclosures = evidence.disclosures;
-              depreciationDisclosures = evidence.depreciationDisclosures ?? [];
-            } catch {
-              /* A failed optional fallback never invents debt or discards existing SEC facts. */
-            }
-          }
-          const data = valuationBaseline(
-            facts as Parameters<typeof valuationBaseline>[0],
-            sub as Parameters<typeof valuationBaseline>[1],
-            ticker.toUpperCase(),
-            company.cik,
-            disclosures,
-            depreciationDisclosures,
-          );
+          const batch = await this.sec.getFinancialInputs(company.cik, true);
+          const { facts, disclosures, depreciationDisclosures } = batch;
+          const sub = batch.submissions;
+          const data = {
+            ...valuationBaseline(
+              facts as Parameters<typeof valuationBaseline>[0],
+              sub as unknown as Parameters<typeof valuationBaseline>[1],
+              ticker.toUpperCase(),
+              company.cik,
+              disclosures,
+              depreciationDisclosures,
+            ),
+            inputIdentity: batch.inputIdentity,
+          };
           await tx.valuationCache.upsert({
             where: { cik: company.cik },
             create: {

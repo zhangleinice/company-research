@@ -273,7 +273,7 @@ test('new parameter input route reads financial caches, tolerates missing profil
       findUnique: jest.fn().mockResolvedValue({ data: baseline() }),
     },
   };
-  const c = new ValuationController(sec as never, {} as never, db as never);
+  const c = new ValuationController(sec as never, db as never);
   const out = await c.simpleInputs('TEST');
   expect(out.usIncorporated).toBeNull();
   expect(out.annual).toEqual([]);

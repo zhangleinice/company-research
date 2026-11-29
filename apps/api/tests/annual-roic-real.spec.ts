@@ -157,11 +157,7 @@ it('quality API returns annual DB results without a TTM cache or SEC/AI calls an
     },
     valuationCache: { findFirst: jest.fn().mockResolvedValue(null) },
   };
-  const controller = new ValuationController(
-    sec as never,
-    client as never,
-    db as never,
-  );
+  const controller = new ValuationController(sec as never, db as never);
   const result = await controller.quality('AAPL');
   expect(
     result.annualRoic.results.slice(0, 3).every((r) => r.status === 'READY'),
@@ -184,11 +180,7 @@ it('alias resolution uses cache identity only; annual amounts still come from an
       findMany: jest.fn().mockResolvedValue(histories.get('GOOGL')),
     },
   };
-  const controller = new ValuationController(
-    {} as never,
-    {} as never,
-    db as never,
-  );
+  const controller = new ValuationController({} as never, db as never);
   const result = await controller.quality('GOOG');
   expect(result.annualRoic.results[0].roic).toBeCloseTo(0.367274945401, 10);
   expect(db.annualFinancial.findMany).toHaveBeenCalledWith(
@@ -259,11 +251,7 @@ it('quality API returns both persisted modes and keeps cache-only read semantics
     },
     valuationCache: { findFirst: jest.fn().mockResolvedValue(null) },
   };
-  const controller = new ValuationController(
-    sec as never,
-    {} as never,
-    db as never,
-  );
+  const controller = new ValuationController(sec as never, db as never);
   const result = await controller.quality('AAPL');
   expect(result.annualRoic.results).toHaveLength(10);
   expect(result.quarterlyRoic.results).toHaveLength(10);

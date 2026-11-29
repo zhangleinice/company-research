@@ -139,3 +139,60 @@ export function cachedCapitalFlowFacts(
   }
   return result;
 }
+
+/** Standard annual facts from the SAME report as the current annual cash-flow statement. */
+export function companyFactsCapitalFlows(
+  raw: unknown,
+  filing: DebtFiling,
+): CapitalFlowFact[] {
+  if (!raw || typeof raw !== 'object') return [];
+  const data = raw as {
+    cik?: unknown;
+    facts?: Record<
+      string,
+      Record<
+        string,
+        {
+          units?: {
+            USD?: {
+              val: number;
+              start?: string;
+              end: string;
+              accn: string;
+              filed: string;
+              form: string;
+            }[];
+          };
+        }
+      >
+    >;
+  };
+  if (String(data.cik).padStart(10, '0') !== filing.cik)
+    throw Error('CompanyFacts资本配置身份不匹配');
+  return Object.entries(data.facts?.['us-gaap'] ?? {})
+    .filter(([tag]) => CAPITAL_FLOW_TAGS.has(tag))
+    .flatMap(([tag, item]) =>
+      (item.units?.USD ?? [])
+        .filter(
+          (f) =>
+            f.start &&
+            f.end === filing.reportDate &&
+            f.accn === filing.accessionNumber &&
+            f.filed === filing.filingDate &&
+            /^10-K(\/A)?$/.test(f.form) &&
+            Number.isFinite(f.val) &&
+            (Date.parse(f.end) - Date.parse(f.start!)) / 86400000 >= 349 &&
+            (Date.parse(f.end) - Date.parse(f.start!)) / 86400000 <= 379,
+        )
+        .map((f) => ({
+          concept: 'us-gaap:' + tag,
+          value: f.val,
+          start: f.start!,
+          end: f.end,
+          accessionNumber: f.accn,
+          filed: f.filed,
+          url: filing.sourceUrl,
+          unit: 'USD' as const,
+        })),
+    );
+}

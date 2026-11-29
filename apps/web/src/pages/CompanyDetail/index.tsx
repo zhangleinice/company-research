@@ -11,6 +11,7 @@ import {
   companyUpdate,
   fetchCompanyWebsites,
 } from '../../services/api';
+import { CompanyUpdateProgressView } from './components/CompanyUpdateProgressView';
 import { CompanyResearchSections } from './components/CompanyResearchSections';
 
 export function CompanyDetails({
@@ -79,7 +80,7 @@ export function CompanyDetails({
         if (running) observedRunning.current = true;
         else if (observedRunning.current) {
           observedRunning.current = false;
-          if (next.status === 'READY') void messageApi.success('更新成功');
+          if (next.status === 'READY') void messageApi.success('更新成功', 3);
           else if (next.status === 'FAILED' || next.status === 'PARTIAL')
             void messageApi.error(
               next.status === 'PARTIAL'
@@ -87,7 +88,17 @@ export function CompanyDetails({
                 : '更新失败，已有有效数据已保留',
             );
         }
-        const nextSignature = JSON.stringify(next.progress);
+        const nextSignature = JSON.stringify({
+          financial: next.progress?.stages.financials.status,
+          completed: next.progress?.research
+            ?.filter((j) =>
+              ['SUCCESS', 'REUSED', 'BLOCKED', 'FAILED'].includes(j.status),
+            )
+            .map((j) => [j.kind, j.accessionNumber, j.status]),
+          terminal: ['READY', 'PARTIAL', 'FAILED'].includes(next.status)
+            ? next.status
+            : null,
+        });
         if (
           (signature && signature !== nextSignature) ||
           (!signature && next.progress)
@@ -189,49 +200,7 @@ export function CompanyDetails({
           </Space>
         </Card>
       )}
-      {updating && update?.progress && (
-        <Alert
-          type="info"
-          title="正在更新，继续展示已保存的数据"
-          description={
-            update?.progress && (
-              <Space wrap>
-                {(['financials', 'filing', 'business', 'management'] as const)
-                  .map(
-                    (stage) => [stage, update.progress!.stages[stage]] as const,
-                  )
-                  .map(([stage, result]) => (
-                    <Typography.Text key={stage}>
-                      {
-                        (
-                          {
-                            financials: '财务数据',
-                            filing: '10-K 年报',
-                            business: '业务概述',
-                            management: '管理层与风险',
-                          } as Record<string, string>
-                        )[stage]
-                      }
-                      ：
-                      {
-                        (
-                          {
-                            PENDING: '等待',
-                            RUNNING: '更新中',
-                            SUCCESS: '成功',
-                            FAILED: '失败',
-                            SKIPPED: '跳过',
-                          } as Record<string, string>
-                        )[result.status]
-                      }
-                      {result.error ? `（${result.error}）` : ''}
-                    </Typography.Text>
-                  ))}
-              </Space>
-            )
-          }
-        />
-      )}
+      <CompanyUpdateProgressView update={update} updating={updating} />
       {detail && (
         <CompanyResearchSections
           detail={detail}

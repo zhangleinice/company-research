@@ -16,7 +16,7 @@ export function DebtFinancingModule({
   const { info } = capitalInformation(research);
   return (
     <section data-analysis-module="financing">
-      <Card className="analysis-module" title="Debt & Financing · 债务与融资">
+      <Card className="analysis-module" title="债务融资">
         <Space orientation="vertical" size={16} className="full-width">
           <CapitalSource research={research} updating={updating} />
           <CapitalNotes

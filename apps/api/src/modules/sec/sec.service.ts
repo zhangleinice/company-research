@@ -1,13 +1,23 @@
+import { createHash } from 'node:crypto';
+import {
+  cachedCapitalFlowFacts,
+  companyFactsCapitalFlows,
+} from '../financials/capital-flow-cache';
+import { CAPITAL_OVERVIEW_POLICY } from '@company-research/shared';
+import { SecFilingsService } from './sec-filings.service';
+import { referenceFromSource, discoverFilings } from './filing-identity';
 import { extractDepreciationDisclosures } from '../financials/depreciation-disclosure';
 import type { DepreciationDisclosure } from '../financials/depreciation-amortization';
 import {
   extractDebtDisclosures,
+  hasDebtBalanceFacts,
   type DebtDisclosure,
   type DebtFiling,
 } from '../financials/debt-disclosure';
 import {
   BadGatewayException,
   Injectable,
+  Optional,
   NotFoundException,
 } from '@nestjs/common';
 import { SecClient } from './sec.client';
@@ -49,7 +59,19 @@ export class SecService {
   >();
   private readonly inFlight = new Map<string, Promise<Profile>>();
 
-  constructor(private readonly client: SecClient) {}
+  constructor(
+    private readonly client: SecClient,
+    @Optional() private readonly filings?: SecFilingsService,
+  ) {}
+
+  getSubmissions(cik: string, refresh = false): Promise<unknown> {
+    const normalized = normalizeCik(cik);
+    return this.filings
+      ? this.filings.submissions(normalized, refresh)
+      : this.client.getJson(
+          `https://data.sec.gov/submissions/CIK${normalized}.json`,
+        );
+  }
 
   async getCompanies(
     page: number,
@@ -117,17 +139,93 @@ export class SecService {
     return data;
   }
 
+  /** One refresh batch, shared by financial normalization and valuation. No AI. */
+  async getFinancialInputs(cik: string, refresh = false) {
+    const expected = normalizeCik(cik);
+    const submissions = await this.getSubmissions(expected, refresh);
+    if (!object(submissions) || normalizeCik(submissions.cik) !== expected)
+      throw Error('Submissions身份不匹配');
+    this.profiles.delete(expected); // Future profile reads use this refreshed submissions snapshot.
+    const facts = await this.getCompanyFacts(expected);
+    let disclosures: DebtDisclosure[] = [],
+      depreciationDisclosures: DepreciationDisclosure[] = [],
+      diagnostics: string[] = [];
+    if (hasDebtBalanceFacts(facts)) {
+      try {
+        const evidence = await this.getDebtDisclosures(expected, submissions);
+        disclosures = evidence.disclosures;
+        depreciationDisclosures = evidence.depreciationDisclosures ?? [];
+        diagnostics = evidence.diagnostics;
+      } catch {
+        diagnostics = ['SEC债务及折旧补充暂不可用，保留CompanyFacts'];
+      }
+    }
+    const inputIdentity = {
+      companyFactsHash: createHash('sha256')
+        .update(JSON.stringify(facts))
+        .digest('hex'),
+      submissionsHash: createHash('sha256')
+        .update(JSON.stringify(submissions))
+        .digest('hex'),
+      acquiredAt: new Date().toISOString(),
+    };
+    const capital = {
+      version: CAPITAL_OVERVIEW_POLICY,
+      cik: expected,
+      facts: [] as import('@company-research/shared').CapitalFlowFact[],
+      periodEnd: null as string | null,
+      diagnostics: [] as string[],
+    };
+    try {
+      const f = discoverFilings(submissions, expected).annual;
+      if (!f?.reportDate) throw Error('当前申报清单缺少正式年度基准');
+      const filing: DebtFiling = {
+        ...f,
+        reportDate: f.reportDate!,
+        filingType: '10-K',
+      };
+      capital.periodEnd = f.reportDate;
+      capital.facts = companyFactsCapitalFlows(facts, filing);
+      if (!this.filings) throw Error('统一财报原文缓存未配置');
+      const doc = await this.filings.document(f);
+      capital.facts.push(
+        ...cachedCapitalFlowFacts(doc.html, filing).filter(
+          (x) => x.end === f.reportDate,
+        ),
+      );
+    } catch {
+      capital.diagnostics.push(
+        '当前年度现金流补充部分缺失或原文解析不支持；未补零',
+      );
+    }
+    return {
+      facts,
+      submissions,
+      disclosures,
+      depreciationDisclosures,
+      diagnostics,
+      capital,
+      inputIdentity,
+      sic:
+        typeof submissions.sic === 'number'
+          ? String(submissions.sic)
+          : text(submissions.sic),
+      industry: text(submissions.sicDescription),
+    };
+  }
+
   /** Bounded single-company filings for debt and D&A; never used by directory/list reads. */
-  async getDebtDisclosures(cik: string): Promise<{
+  async getDebtDisclosures(
+    cik: string,
+    submissions?: unknown,
+  ): Promise<{
     disclosures: DebtDisclosure[];
     diagnostics: string[];
     depreciationDisclosures?: DepreciationDisclosure[];
     depreciationDiagnostics?: string[];
   }> {
     const expected = normalizeCik(cik);
-    const sub = await this.client.getJson(
-      `https://data.sec.gov/submissions/CIK${expected}.json`,
-    );
+    const sub = submissions ?? (await this.getSubmissions(expected));
     if (
       !object(sub) ||
       normalizeCik(sub.cik) !== expected ||
@@ -186,7 +284,13 @@ export class SecService {
       depreciationDiagnostics: string[] = [];
     for (const filing of filings) {
       try {
-        const html = await this.client.getText(filing.sourceUrl);
+        const html = this.filings
+          ? (
+              await this.filings.document(
+                referenceFromSource(filing, filing.filingType ?? '10-K'),
+              )
+            ).html
+          : await this.client.getText(filing.sourceUrl);
         try {
           depreciationDisclosures.push(
             ...extractDepreciationDisclosures(html, filing),
@@ -269,9 +373,7 @@ export class SecService {
   }
 
   private async loadProfile(cik: string): Promise<Profile> {
-    const data = await this.client.getJson(
-      `https://data.sec.gov/submissions/CIK${cik}.json`,
-    );
+    const data = await this.getSubmissions(cik);
     if (!object(data) || normalizeCik(data.cik) !== cik)
       throw new BadGatewayException(
         'SEC returned an invalid submissions response',

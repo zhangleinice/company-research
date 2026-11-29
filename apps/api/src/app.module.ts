@@ -1,3 +1,4 @@
+import { ResearchReportsModule } from './modules/research-reports/research-reports.module';
 import { ValuationModule } from './modules/valuation/valuation.module';
 import { OwnerEarningsModule } from './modules/valuation/owner-earnings.module';
 import { MergersModule } from './modules/mergers/mergers.module';
@@ -16,6 +17,7 @@ import { CompanyModule } from './modules/company/company.module';
       envFilePath: join(__dirname, '..', '.env'),
     }),
     CompanyModule,
+    ResearchReportsModule,
     ValuationModule,
     OwnerEarningsModule,
     MergersModule,

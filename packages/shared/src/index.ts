@@ -183,6 +183,12 @@ export interface ResearchListResponse extends PaginatedResponse<ResearchCompany>
   mode: FinancialMode;
 }
 export interface CompanyDetail extends ResearchCompany {
+  valuationRefresh?: {
+    status: 'READY' | 'FAILED';
+    asOf: string | null;
+    checkedAt: string | null;
+    error: string | null;
+  };
   annual: FinancialPeriod[];
   quarterly: FinancialPeriod[];
   lastError: string | null;
@@ -246,8 +252,24 @@ export interface AiResearchState {
 }
 
 export type UpdateStage = 'financials' | 'filing' | 'business' | 'management';
+export interface ResearchUpdateJob {
+  kind: 'annualResearch' | 'quarterlyResearch' | 'materialEvents';
+  accessionNumber: string;
+  reportDate: string | null;
+  status:
+    | 'PENDING'
+    | 'RUNNING'
+    | 'REUSED'
+    | 'SKIPPED'
+    | 'SUCCESS'
+    | 'BLOCKED'
+    | 'FAILED';
+  reason: string | null;
+}
 export interface CompanyUpdateProgress {
   mode: 'FULL' | 'INITIAL';
+  orchestrationVersion?: 'filing-incremental-v1';
+  research?: ResearchUpdateJob[];
   stages: Record<
     UpdateStage,
     {
@@ -338,7 +360,7 @@ export * from './bridge-disclosures.js';
 export * from './capital-information.js';
 
 /** Business summary generation format; legacy cached JSON remains readable. */
-export const BUSINESS_MODEL_PROMPT_VERSION = 'business-model-v4';
+export const BUSINESS_MODEL_PROMPT_VERSION = 'business-model-v5-basic';
 export const BUSINESS_MODEL_TOPICS = [
   '公司做什么？',
   '公司怎么赚钱？',
@@ -366,3 +388,9 @@ export * from './margin-of-safety.js';
 export * from './capital-allocation-overview.js';
 
 export * from './capital-sankey.js';
+
+export * from './research-reports.js';
+
+export * from './annual-research.js';
+export * from './quarterly-research.js';
+export * from './material-events.js';

@@ -114,7 +114,7 @@ export function CapitalAllocationOverview({
     <section data-analysis-module="capital-allocation-overview">
       <Card
         className="analysis-module"
-        title="资本配置"
+        title="资本配置总览"
         extra={
           latest
             ? `FY${latest.fiscalYear ?? latest.periodEnd.slice(0, 4)}`

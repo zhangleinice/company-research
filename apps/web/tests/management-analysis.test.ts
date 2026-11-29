@@ -10,7 +10,7 @@ import {
   type FinancialPeriod,
   type AnnualCapitalAllocation,
 } from '@company-research/shared';
-import { ManagementAnalysis } from '../src/pages/CompanyDetail/Management/index.js';
+import { CapitalAllocationContent as ManagementAnalysis } from '../src/pages/CompanyDetail/Management/CapitalAllocationContent.js';
 import { fetchCompanyDetail } from '../src/services/api.js';
 function period(year: number): FinancialPeriod {
   return {
@@ -77,7 +77,7 @@ test('renders the overview before five ordered sections with thirteen metrics an
   assert.ok(html.includes('债务偿还现金流出'));
   assert.ok(html.includes('未来投资计划'));
   assert.ok(html.includes('重要融资条款'));
-  assert.ok(html.includes('Business Investment · 业务投资'));
+  assert.ok(html.includes('再投资'));
   assert.ok(!html.includes('Reinvestment · 业务再投资'));
   assert.ok(!html.includes('Quarterly'));
 });

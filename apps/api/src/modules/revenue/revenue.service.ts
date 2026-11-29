@@ -1,6 +1,13 @@
+import { SecFilingsService } from '../sec/sec-filings.service';
+import { referenceFromSource } from '../sec/filing-identity';
 import { load } from 'cheerio';
 import { qname } from './parser/facts.cjs';
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Prisma, RevenueBreakdownCache } from '@prisma/client';
 import type {
@@ -23,6 +30,7 @@ export class RevenueService {
   constructor(
     private readonly db: PrismaService,
     private readonly sec: SecClient,
+    @Optional() private readonly filings?: SecFilingsService,
   ) {}
   private shared<T>(key: string, work: () => Promise<T>): Promise<T> {
     const existing = this.requests.get(key);
@@ -43,6 +51,8 @@ export class RevenueService {
     return promise;
   }
   metadata(cik: string) {
+    if (this.filings)
+      return this.filings.submissions(cik).then((data) => latest10K(data, cik));
     return this.shared(`metadata:${cik}`, async () =>
       latest10K(
         await this.sec.getJson(
@@ -53,6 +63,10 @@ export class RevenueService {
     );
   }
   html(metadata: FilingMetadata) {
+    if (this.filings)
+      return this.filings
+        .document(referenceFromSource(metadata, '10-K'))
+        .then((doc) => doc.html);
     return this.shared(`html:${metadata.sourceUrl}`, () =>
       this.sec.getText(metadata.sourceUrl),
     );

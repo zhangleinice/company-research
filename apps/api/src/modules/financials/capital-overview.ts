@@ -83,7 +83,15 @@ export function capitalOverview(
     'operatingCashFlow',
     'us-gaap:NetCashProvidedByUsedInOperatingActivities',
   )[0];
-  const fs = (cache?.facts ?? []).filter(
+  const embedded = source.capitalFlowFacts;
+  const storedFacts =
+    isObject(embedded) &&
+    embedded.version === CAPITAL_OVERVIEW_POLICY &&
+    embedded.cik === cache?.cik &&
+    Array.isArray(embedded.facts)
+      ? (embedded.facts as CapitalFlowFact[])
+      : null;
+  const fs = (storedFacts ?? cache?.facts ?? []).filter(
     (f) =>
       f.start === row.periodStart &&
       f.end === row.periodEnd &&

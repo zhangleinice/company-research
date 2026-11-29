@@ -210,7 +210,7 @@ test('PostgreSQL cache: list/search, favorites, first detail, persistence, alias
           sources: r.sources,
         })),
       });
-      const controller = new ValuationController({}, {}, prisma);
+      const controller = new ValuationController({}, prisma);
       const result = await controller.quality('MSFT');
       assert.deepEqual(result.annualRoic, sample.history);
       assert.deepEqual(result.quarterlyRoic, sample.quarterlyHistory);

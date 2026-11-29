@@ -146,9 +146,6 @@ body {
 .analysis-note {
   margin: 16px 0;
 }
-.cash-flow-formula {
-  margin-top: 20px;
-}
 @media (max-width: 600px) {
   .analysis-module .ant-card-body,
   .ai-research-card .ant-card-body {
@@ -281,20 +278,6 @@ body {
 .dcf-details[open] summary {
   margin-bottom: 8px;
 }
-.dcf-research-inputs {
-  display: flex;
-  gap: 12px;
-  margin-bottom: 8px;
-}
-.dcf-research-inputs .ant-input-number {
-  flex: 0 0 170px;
-}
-.dcf-result {
-  font-size: 32px;
-  font-weight: 600;
-  margin: 6px 0;
-  font-variant-numeric: tabular-nums;
-}
 .dcf-calculator .ant-divider {
   margin: 14px 0;
 }
@@ -341,13 +324,6 @@ body {
   .dcf-history-formulas {
     grid-template-columns: 1fr;
     gap: 4px;
-  }
-  .dcf-research-inputs {
-    flex-direction: column;
-  }
-  .dcf-research-inputs .ant-input-number {
-    flex: auto;
-    width: 100%;
   }
   .dcf-key-value span {
     display: block;
@@ -614,4 +590,35 @@ body {
     width: 100%;
     margin: auto;
   }
+}
+
+.research-report-markdown {
+  overflow-wrap: anywhere;
+  line-height: 1.75;
+}
+.research-report-markdown pre {
+  overflow-x: auto;
+  padding: 12px;
+  background: #f5f5f5;
+  border-radius: 6px;
+}
+.research-report-markdown table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.research-report-markdown th,
+.research-report-markdown td {
+  border: 1px solid #d9d9d9;
+  padding: 6px 12px;
+}
+.research-report-markdown blockquote {
+  margin-left: 0;
+  padding-left: 16px;
+  border-left: 3px solid #d9d9d9;
+  color: #595959;
+}
+.research-report-markdown img {
+  max-width: 100%;
 }

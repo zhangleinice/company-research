@@ -1,0 +1,423 @@
+{
+  "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000018/goog-20251231.htm",
+  "sourceHash": "46964d4f5b7b3fc7019b50782e4888f5cd676f6771d1d5342fd6e69c27cee56d",
+  "generationIdentity": {
+    "cik": "0001652044",
+    "accessionNumber": "0001652044-26-000018",
+    "formType": "10-K",
+    "reportDate": "2025-12-31",
+    "filingDate": "2026-02-05",
+    "primaryDocument": "goog-20251231.htm",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000018/goog-20251231.htm",
+    "sourceHash": "46964d4f5b7b3fc7019b50782e4888f5cd676f6771d1d5342fd6e69c27cee56d",
+    "parserVersion": "items-v3",
+    "promptVersion": "annual-research-v1",
+    "schemaVersion": "annual-research-schema-v1",
+    "validationHash": "b82a6a1f5196ae9fe94bd0409181a5dd8640491fd5cbfbd19aefff5a2f3e89ba",
+    "promptHash": "7c6df03fa60462c7cffebb25605a746b0c305cad160e6f63af0c66c1966664a9",
+    "model": "gpt-6.1-sol",
+    "provider": "https://api.router.ai/v1"
+  },
+  "performance": [
+    {
+      "kind": "fact",
+      "text": "2025年收入4028亿美元，同比增长15%，主要由Google Services收入增加378亿美元、增长12%，以及Google Cloud收入增加155亿美元、增长36%推动。",
+      "evidence": [
+        {
+          "quote": "Revenues were $402.8 billion, an increase of 15% year over year, primarily driven by an increase in Google Services revenues of $37.8 billion, or 12%, and an increase in Google Cloud revenues of $15.5 billion, or 36%.",
+          "paragraphId": "Item 7:p128"
+        }
+      ]
+    },
+    {
+      "kind": "fact",
+      "text": "搜索及其他业务收入增加264亿美元，原因包括移动端用户采用和使用增长带来的查询增加、广告主支出增长，以及广告形式和投放改进。YouTube广告收入增加42亿美元，主要由直接响应广告、其次由品牌广告推动，两者均受益于广告主增加支出。",
+      "evidence": [
+        {
+          "quote": "Google Search & other revenues increased $26.4 billion from 2024 to 2025. The overall growth was driven by interrelated factors including increases in search queries resulting from growth in user adoption and usage on mobile devices; growth in advertiser spending; and improvements we have made in ad formats and delivery.",
+          "paragraphId": "Item 7:p166"
+        },
+        {
+          "quote": "YouTube ads revenues increased $4.2 billion from 2024 to 2025. The growth was driven by our direct response advertising products followed by our brand advertising products, both of which benefited from increased spending by our advertisers.",
+          "paragraphId": "Item 7:p172"
+        }
+      ]
+    },
+    {
+      "kind": "fact",
+      "text": "Google Network收入减少5.67亿美元，主要因AdSense收入下降，部分被AdMob增长抵消。搜索及其他业务付费点击量增加6%，平均每次点击收费增加7%；Google Network展示量减少7%，平均每次展示收费增加7%。",
+      "evidence": [
+        {
+          "quote": "Google Network revenues decreased $567 million from 2024 to 2025, primarily due to a decrease in AdSense revenues, partially offset by an increase in AdMob revenues.",
+          "paragraphId": "Item 7:p174"
+        },
+        {
+          "quote": "Paid clicks change | 6 | % |",
+          "paragraphId": "Item 7:p179"
+        },
+        {
+          "quote": "Cost-per-click change | 7 | % |",
+          "paragraphId": "Item 7:p180"
+        },
+        {
+          "quote": "The following table presents changes in monetization metrics for Google Search & other revenues (paid clicks and cost-per-click) and Google Network revenues (impressions and cost-per-impression), expressed as a percentage, from 2024 to 2025:",
+          "paragraphId": "Item 7:p176"
+        },
+        {
+          "quote": "| (7) | % |",
+          "paragraphId": "Item 7:p183"
+        },
+        {
+          "quote": "Impressions change",
+          "paragraphId": "Item 7:p182"
+        },
+        {
+          "quote": "Cost-per-impression change",
+          "paragraphId": "Item 7:p184"
+        },
+        {
+          "quote": "| 7 | % |",
+          "paragraphId": "Item 7:p185"
+        }
+      ]
+    },
+    {
+      "kind": "fact",
+      "text": "订阅、平台和设备收入增加77亿美元，主要来自YouTube服务及Google One付费订阅增长。Google Cloud收入增加155亿美元，主要来自Google Cloud Platform基础设施和平台服务增长。Other Bets收入由16.48亿美元降至15.37亿美元。",
+      "evidence": [
+        {
+          "quote": "Google subscriptions, platforms, and devices revenues increased $7.7 billion from 2024 to 2025. The growth was primarily driven by an increase in subscriptions revenues. This increase was primarily due to the contribution from growth in paid subscriptions across both YouTube services and Google One.",
+          "paragraphId": "Item 7:p189"
+        },
+        {
+          "quote": "Google Cloud revenues increased $15.5 billion from 2024 to 2025, primarily driven by growth in Google Cloud Platform largely from infrastructure and platform services.",
+          "paragraphId": "Item 7:p191"
+        },
+        {
+          "quote": "Other Bets | 1,648 | | | 1,537 | |",
+          "paragraphId": "Item 7:p160"
+        },
+        {
+          "quote": "The following table presents revenues by type (in millions):",
+          "paragraphId": "Item 7:p148"
+        }
+      ]
+    },
+    {
+      "kind": "fact",
+      "text": "收入成本为1625亿美元，同比增长11%，主要因流量获取成本、内容采购成本及折旧增加；收入成本占收入比例由42%降至40%。其他收入成本增加112亿美元，主要涉及YouTube内容采购、折旧及技术基础设施运营成本。",
+      "evidence": [
+        {
+          "quote": "Cost of revenues was $162.5 billion, an increase of 11% year over year, primarily driven by increases in TAC, content acquisition costs, and depreciation expense.",
+          "paragraphId": "Item 7:p129"
+        },
+        {
+          "quote": "Total cost of revenues as a percentage of revenues | 42 | % | | 40 | % |",
+          "paragraphId": "Item 7:p220"
+        },
+        {
+          "quote": "Cost of revenues increased $16.2 billion from 2024 to 2025 due to an increase in other cost of revenues and TAC of $11.2 billion and $5.0 billion, respectively.",
+          "paragraphId": "Item 7:p221"
+        },
+        {
+          "quote": "The increase in other cost of revenues from 2024 to 2025 was primarily due to increases in content acquisition costs, largely for YouTube, depreciation expense, and other technical infrastructure operations costs.",
+          "paragraphId": "Item 7:p223"
+        }
+      ]
+    },
+    {
+      "kind": "fact",
+      "text": "流量获取成本（TAC，即向分销和广告网络合作伙伴支付的费用）增加50亿美元，主要因需支付TAC的收入增长。TAC占广告收入比例由20.7%降至20.3%，主要因为收入结构从Google Network转向搜索及其他业务；各渠道自身TAC比例基本稳定。",
+      "evidence": [
+        {
+          "quote": "Cost of revenues increased $16.2 billion from 2024 to 2025 due to an increase in other cost of revenues and TAC of $11.2 billion and $5.0 billion, respectively.",
+          "paragraphId": "Item 7:p221"
+        },
+        {
+          "quote": "The increase in TAC from 2024 to 2025 was largely due to an increase in TAC paid to distribution partners, primarily driven by growth in revenues subject to TAC. The TAC rate decreased from 20.7% to 20.3% from 2024 to 2025, primarily due to a revenue mix shift from Google Network properties to Google Search & other properties. The TAC rates on Google Search & other and Google Network revenues were substantially consistent from 2024 to 2025.",
+          "paragraphId": "Item 7:p222"
+        }
+      ]
+    },
+    {
+      "kind": "fact",
+      "text": "经营费用1113亿美元，同比增长22%，主要因员工薪酬、法律及其他事项费用和折旧增加。研发费用增加118亿美元，其中员工薪酬增加69亿美元、折旧增加24亿美元；薪酬增长主要来自股份薪酬增加42亿美元，包含Waymo估值相关薪酬费用增加。",
+      "evidence": [
+        {
+          "quote": "Operating expenses were $111.3 billion, an increase of 22% year over year, primarily driven by increases in employee compensation expenses, expenses related to legal and other matters, and depreciation expense.",
+          "paragraphId": "Item 7:p130"
+        },
+        {
+          "quote": "Research and development expenses increased $11.8 billion from 2024 to 2025, primarily driven by increases in employee compensation expenses of $6.9 billion and depreciation expense of $2.4 billion. The increase in employee compensation expenses was primarily driven by an increase in SBC expenses of $4.2 billion, which included an increase in a valuation-based compensation charge related to Waymo.",
+          "paragraphId": "Item 7:p231"
+        }
+      ]
+    },
+    {
+      "kind": "fact",
+      "text": "销售及营销费用增加8.85亿美元，广告和促销活动增加12亿美元，部分被员工薪酬减少2.14亿美元抵消。一般及行政费用增加73亿美元，主要因法律及其他事项费用增加62亿美元，包括第三季度计提35亿美元欧盟委员会罚款和第二季度14亿美元法律计提。",
+      "evidence": [
+        {
+          "quote": "Sales and marketing expenses increased $885 million from 2024 to 2025, primarily driven by an increase in advertising and promotional activities of $1.2 billion, partially offset by a decrease in employee compensation expenses of $214 million.",
+          "paragraphId": "Item 7:p239"
+        },
+        {
+          "quote": "General and administrative expenses increased $7.3 billion from 2024 to 2025, primarily driven by an increase in expenses related to legal and other matters of $6.2 billion, largely the result of the $3.5 billion EC fine accrued in the third quarter of 2025 and a $1.4 billion legal accrual made in the second quarter of 2025.",
+          "paragraphId": "Item 7:p247"
+        }
+      ]
+    },
+    {
+      "kind": "fact",
+      "text": "合并营业利润由1123.90亿美元增至1290.39亿美元，同比增长15%；营业利润率维持32%。净利润由1001.18亿美元增至1321.70亿美元，同比增长32%；摊薄每股收益由8.04美元增至10.81美元，同比增长34%。",
+      "evidence": [
+        {
+          "quote": "Operating income | $ | 112,390 | | | $ | 129,039 | | | $ | 16,649 | | | 15 | % |",
+          "paragraphId": "Item 7:p119"
+        },
+        {
+          "quote": "Operating margin | 32 | % | | 32 | % | | | | 0 | % |",
+          "paragraphId": "Item 7:p120"
+        },
+        {
+          "quote": "Net income | $ | 100,118 | | | $ | 132,170 | | | $ | 32,052 | | | 32 | % |",
+          "paragraphId": "Item 7:p124"
+        },
+        {
+          "quote": "Diluted net income per share(1)",
+          "paragraphId": "Item 7:p125"
+        },
+        {
+          "quote": "| $ | 8.04 | | | $ | 10.81 | | | $ | 2.77 | | | 34 | % |",
+          "paragraphId": "Item 7:p126"
+        },
+        {
+          "quote": "The following table summarizes consolidated financial results (in millions, except for per share information and percentages):",
+          "paragraphId": "Item 7:p110"
+        }
+      ]
+    },
+    {
+      "kind": "fact",
+      "text": "Google Services营业利润增加181亿美元，主要由收入增长推动，部分被法律费用、TAC和内容采购成本增加抵消。Google Cloud营业利润增加78亿美元，收入增长贡献部分被基础设施使用成本和薪酬增加抵消。",
+      "evidence": [
+        {
+          "quote": "Google Services operating income increased $18.1 billion from 2024 to 2025. The increase in operating income was primarily driven by an increase in revenues, partially offset by an increase in expenses related to legal and other matters, TAC, and content acquisition costs.",
+          "paragraphId": "Item 7:p267"
+        },
+        {
+          "quote": "Google Cloud operating income increased $7.8 billion from 2024 to 2025. The increase in operating income was primarily driven by an increase in revenues, partially offset by increases in usage costs for technical infrastructure and employee compensation expenses.",
+          "paragraphId": "Item 7:p269"
+        }
+      ]
+    },
+    {
+      "kind": "fact",
+      "text": "Other Bets营业亏损增加31亿美元，主要因Waymo估值相关薪酬费用增加。2025年亏损约75亿美元，包含第四季度21亿美元Waymo薪酬费用，主要计入研发。Alphabet层面活动费用由105.41亿美元增至167.60亿美元，该层面主要反映共享人工智能研发费用。",
+      "evidence": [
+        {
+          "quote": "Other Bets operating loss increased $3.1 billion from 2024 to 2025. The increase in operating loss was primarily driven by an increase in employee compensation expenses largely due to an increase in a valuation-based compensation charge related to Waymo.",
+          "paragraphId": "Item 7:p271"
+        },
+        {
+          "quote": "Other Bets operating loss of $7.5 billion for the year ended December 31, 2025 included a $2.1 billion employee compensation charge recognized in the fourth quarter for Waymo, primarily reflected in research and development expenses, based on estimated stock valuation.",
+          "paragraphId": "Item 7:p139"
+        },
+        {
+          "quote": "Alphabet-level activities(1)",
+          "paragraphId": "Item 7:p262"
+        },
+        {
+          "quote": "| (10,541) | | | (16,760) | |",
+          "paragraphId": "Item 7:p263"
+        },
+        {
+          "quote": "Alphabet-level activities primarily reflect expenses related to our shared AI research and development.",
+          "paragraphId": "Item 7:p265"
+        },
+        {
+          "quote": "The following table presents segment operating income (loss) (in millions).",
+          "paragraphId": "Item 7:p254"
+        }
+      ]
+    },
+    {
+      "kind": "fact",
+      "text": "其他净收益增加224亿美元至约298亿美元，主要来自非上市股权公允价值调整产生的未实现收益。全年股权证券净收益241亿美元，主要是非上市股权未实现收益，不能等同于经营收入或已收现金。",
+      "evidence": [
+        {
+          "quote": "OI&E, net increased $22.4 billion from 2024 to 2025, primarily due to increases in net unrealized gains on equity securities resulting from fair value adjustments on non-marketable equity securities.",
+          "paragraphId": "Item 7:p286"
+        },
+        {
+          "quote": "OI&E of $29.8 billion for the year ended December 31, 2025 included net gains on equity securities of $24.1 billion, primarily related to unrealized gains on our non-marketable equity securities.",
+          "paragraphId": "Item 7:p138"
+        }
+      ]
+    },
+    {
+      "kind": "fact",
+      "text": "有效税率由16.4%升至16.8%，主要因美国境外来源无形收入税收扣除减少、不可税前扣除的欧盟委员会罚款及美国法律和解，部分被以前期间税务立场变化抵消。2025年美国税法变化允许国内研发即时费用化及符合条件CapEx加速折旧，已反映在当年结果和经营现金流中。",
+      "evidence": [
+        {
+          "quote": "Effective tax rate | 16.4 | % | | 16.8 | % |",
+          "paragraphId": "Item 7:p299"
+        },
+        {
+          "quote": "The effective tax rate increased from 2024 to 2025. This increase was primarily due to a decrease in the US Federal Foreign Derived Intangible Income tax deduction, a non-deductible EC fine and legal settlement in the US, partially offset by changes in prior period tax positions.",
+          "paragraphId": "Item 7:p300"
+        },
+        {
+          "quote": "Changes to U.S. tax law enacted on July 4, 2025, allow, among other things, for immediate expensing of domestic research and experimentation costs and accelerated depreciation on eligible capital expenditures, the effects of which are included in operating cash flows for the year ended December 31, 2025.",
+          "paragraphId": "Item 7:p140"
+        }
+      ]
+    },
+    {
+      "kind": "fact",
+      "text": "经营现金流由1252.99亿美元增至1647.13亿美元，原因是客户现金收款增加，部分被收入成本及经营费用现金支付增加抵消。投资活动净现金流出由455.36亿美元增至1202.91亿美元，主要因技术基础设施固定资产采购增加、可交易证券到期和出售减少。",
+      "evidence": [
+        {
+          "quote": "Net cash provided by operating activities | $ | 125,299 | | | $ | 164,713 | |",
+          "paragraphId": "Item 7:p312"
+        },
+        {
+          "quote": "Net cash used in investing activities | $ | (45,536) | | | $ | (120,291) | |",
+          "paragraphId": "Item 7:p313"
+        },
+        {
+          "quote": "The following table presents cash flows (in millions):",
+          "paragraphId": "Item 7:p309"
+        },
+        {
+          "quote": "Net cash provided by operating activities increased from 2024 to 2025 due to an increase in cash received from customers, partially offset by an increase in cash payments for cost of revenues and operating expenses.",
+          "paragraphId": "Item 7:p322"
+        },
+        {
+          "quote": "Net cash used in investing activities increased from 2024 to 2025, primarily due to an increase in purchases of property and equipment, driven by investments in technical infrastructure, and a decrease in maturities and sales of marketable securities.",
+          "paragraphId": "Item 7:p325"
+        }
+      ]
+    },
+    {
+      "kind": "fact",
+      "text": "融资活动净现金流出由797.33亿美元降至373.88亿美元，主要因债券发行所得增加及股票回购减少，部分被债务偿还抵消。2025年末现金、现金等价物及短期可交易证券为1268亿美元。",
+      "evidence": [
+        {
+          "quote": "Net cash used in financing activities | $ | (79,733) | | | $ | (37,388) | |",
+          "paragraphId": "Item 7:p314"
+        },
+        {
+          "quote": "The following table presents cash flows (in millions):",
+          "paragraphId": "Item 7:p309"
+        },
+        {
+          "quote": "Net cash used in financing activities decreased from 2024 to 2025 due to an increase in proceeds from issuance of debt and a decrease in repurchases of stock, partially offset by repayments of debt.",
+          "paragraphId": "Item 7:p328"
+        },
+        {
+          "quote": "As of December 31, 2025, we had $126.8 billion in cash, cash equivalents, and short-term marketable securities.",
+          "paragraphId": "Item 7:p306"
+        }
+      ]
+    },
+    {
+      "kind": "fact",
+      "text": "2025年末短期计提法律及监管罚款和和解为156亿美元，主要涉及欧盟委员会罚款等事项；长期应付所得税为95亿美元，主要关联未确认税收利益，相关付款时间和金额存在不确定性。",
+      "evidence": [
+        {
+          "quote": "As of December 31, 2025, we had short-term accrued legal and regulatory fines and settlements of $15.6 billion. This amount primarily included EC fines, in addition to accruals related to other legal matters and regulatory fines and settlements.",
+          "paragraphId": "Item 7:p365"
+        },
+        {
+          "quote": "As of December 31, 2025, we had long-term income taxes payable of $9.5 billion primarily related to unrecognized tax benefits. The timing and amount of any payment related to these unrecognized tax benefits are uncertain and cannot be estimated.",
+          "paragraphId": "Item 7:p371"
+        }
+      ]
+    }
+  ],
+  "outlook": [
+    {
+      "kind": "expectation",
+      "text": "管理层预计网络发展及用户对人工智能产品的参与继续有利于业务和收入。不过搜索及企业人工智能产品可能采用不同于历史产品的变现方式，影响收入增长和利润率；公司通常先关注用户体验，再考虑变现，且人工智能竞争可能影响收入。",
+      "evidence": [
+        {
+          "quote": "We expect that this evolution, including user engagement with AI products and services, will continue to benefit our business and our revenues. As we continue to incorporate AI into our products and services, such as with AI Overviews and AI Mode in Search, and with enterprise AI solutions on our Google Cloud Platform, we may monetize differently than our historical consumer and enterprise offerings which could affect revenue growth rates and margin trends. When developing new products and services we generally focus first on user experience and then on monetization. At the same time, we face increasing competition, including from other developers and providers of AI products and services, which may affect our revenues.",
+          "paragraphId": "Item 7:p8"
+        }
+      ]
+    },
+    {
+      "kind": "expectation",
+      "text": "管理层预计云、消费者订阅、平台及设备等非广告收入占比继续上升；部分业务收入增长快于广告，但这些收入的利润率差异较大，通常低于广告收入利润率。",
+      "evidence": [
+        {
+          "quote": "Revenues from cloud, consumer subscriptions, platforms, and devices, which may have differing characteristics than our advertising revenues, have grown over time. Certain of these revenues have been growing at a rate higher than our advertising revenues, becoming a larger percentage of our consolidated revenues, and we expect this trend to continue. The margins on these revenues vary significantly and are generally lower than the margins on our advertising revenues.",
+          "paragraphId": "Item 7:p9"
+        }
+      ]
+    },
+    {
+      "kind": "plan",
+      "text": "2026年计划较2025年显著增加服务器、网络设备和数据中心投入，以满足需求和内部研究。管理层预计相关折旧、能源、设备及网络成本显著增加，同时计划继续提高数据中心效率。",
+      "evidence": [
+        {
+          "quote": "We invested heavily in capital expenditures in 2025 and in 2026, we expect to significantly increase, relative to 2025, our investment in our technical infrastructure, including servers and network equipment, and data centers. The costs associated with operating our technical infrastructure - depreciation, energy, equipment, and network capacity - are expected to significantly increase as developing and serving AI offerings require more compute power than our historical consumer and enterprise offerings.",
+          "paragraphId": "Item 7:p10"
+        },
+        {
+          "quote": "While our technical infrastructure costs increase, we expect to continue to drive efficiencies in our data centers, for example, through the design of our AI models and our TPU and GPU-based technical infrastructure.",
+          "paragraphId": "Item 7:p10"
+        }
+      ]
+    },
+    {
+      "kind": "expectation",
+      "text": "管理层预计广告收入增长将带动向分销及Google Network伙伴支付的TAC增加；TAC比例仍受设备、地区、合作伙伴和产品结构，以及分成及协议条款影响。",
+      "evidence": [
+        {
+          "quote": "We expect traffic acquisition costs (\"TAC\") paid to our distribution partners and Google Network partners to increase as our advertising revenues grow.",
+          "paragraphId": "Item 7:p12"
+        },
+        {
+          "quote": "Our TAC rate will continue to be affected by changes in device mix; geographic mix; partner agreement terms; partner mix; the percentage of queries channeled through paid access points; product mix; the relative revenue growth rates of advertising revenues from different channels; and revenue share terms.",
+          "paragraphId": "Item 7:p17"
+        }
+      ]
+    },
+    {
+      "kind": "expectation",
+      "text": "管理层预计监管环境变化将增加合规、产品修改及业务限制相关成本，公司也可能继续承担罚款。全球最低税规则在更多国家实施可能提高有效税率和现金税款；2026年OECD安全港不豁免外国子公司的当地最低税要求。",
+      "evidence": [
+        {
+          "quote": "As the regulatory environment continues to evolve, we may continue to incur fines and we expect increased costs associated with compliance, modifications to our products and services, and limitations on our ability to pursue certain business practices.",
+          "paragraphId": "Item 7:p21"
+        },
+        {
+          "quote": "In January 2026, the OECD introduced new guidance including a \"Side-by-Side Safe Harbor\" which, if elected, exempts U.S. domestic operations from being taxed by global minimum tax rules. However, it does not exempt foreign subsidiaries from local minimum tax requirements if implemented. As more countries enact these global minimum tax rules, our effective tax rate and cash tax payments could increase.",
+          "paragraphId": "Item 7:p303"
+        }
+      ]
+    },
+    {
+      "kind": "expectation",
+      "text": "管理层预计现有现金、现金等价物、短期可交易证券及经营和融资现金流，足以支持至少未来12个月及其后可预见未来的经营活动与投资、融资现金承诺。这是管理层流动性判断，不是融资风险披露。",
+      "evidence": [
+        {
+          "quote": "We expect existing cash, cash equivalents, short-term marketable securities, and cash flows from operations and financing activities to continue to be sufficient to fund our operating activities and cash commitments for investing and financing activities for at least the next 12 months, and thereafter for the foreseeable future.",
+          "paragraphId": "Item 7:p330"
+        }
+      ]
+    },
+    {
+      "kind": "expectation",
+      "text": "公司持续监测国际贸易和宏观环境；贸易及金融市场波动可能直接或间接影响业务、运营和财务结果，未来结果可能显著偏离历史趋势。",
+      "evidence": [
+        {
+          "quote": "We are monitoring ongoing developments surrounding international trade and the macroeconomic environment. As a result of volatility in international trade and financial markets, we may experience direct and indirect effects on our business, operations, and financial results. Our past results may not be indicative of our future performance, and our financial results may differ materially from historical trends.",
+          "paragraphId": "Item 7:p145"
+        }
+      ]
+    }
+  ]
+}

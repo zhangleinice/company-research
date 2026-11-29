@@ -224,7 +224,8 @@ test('zero is different from missing, source changes and companies isolate draft
     { ticker: 'GOOGL', research: changed },
     'GOOGL',
   );
-  assert.equal(refreshed.research.items.cash.value, null);
+  assert.equal(refreshed.research.items.cash.value, 0);
+  assert.equal(refreshed.research.references.fingerprint, 'new');
   assert.equal(DcfCalculator({ ticker: 'GOOGL' }).key, 'GOOGL');
   assert.equal(DcfCalculator({ ticker: 'AAPL' }).key, 'AAPL');
 });
@@ -463,7 +464,7 @@ test('default estimates, manual overrides and row restoration remain separate an
       'TEST',
       defs,
     ).research.items.cash.value,
-    80,
+    60,
   );
   assert.equal(refs.facts.cash.value, 100e6);
   for (const [key, value] of Object.entries({
@@ -502,6 +503,19 @@ test('default estimates, manual overrides and row restoration remain separate an
         bridge: { ...emptyEquityBridge(), research },
       }),
     );
+  r = setTableBridgeAmount(r, 'shares', 10);
+  const nextRefs = { ...refs, fingerprint: 'refreshed-inputs' };
+  const preserved = bridgeWithDefaults(
+    nextRefs,
+    { ticker: 'TEST', research: r },
+    'TEST',
+    defs,
+  ).research;
+  assert.equal(preserved.preliminary, true);
+  assert.equal(preserved.items.cash.value, 60);
+  assert.equal(preserved.items.longInvestments.value, 0);
+  assert.equal(preserved.items.shares.value, 10);
+  assert.equal(preserved.references.fingerprint, 'refreshed-inputs');
   const out = run(r);
   assert.equal(out.equity, out.ev! + 35);
   assert.equal(out.perShare, out.equity! / 10);

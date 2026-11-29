@@ -1,5 +1,7 @@
+import { IncrementalResearchService } from './incremental-research.service';
 import {
   Injectable,
+  Optional,
   OnModuleInit,
   OnModuleDestroy,
   NotFoundException,
@@ -14,15 +16,6 @@ import type {
 } from '@company-research/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { CompanyService } from '../company/company.service';
-import { AiResearchService } from './ai-research.service';
-import {
-  BUSINESS_PROMPT_VERSION,
-  LEGACY_BUSINESS_PROMPT_VERSIONS,
-  MANAGEMENT_PROMPT_VERSION,
-  LEGACY_MDA_PROMPT_VERSIONS,
-  promptVersionFor,
-  LEGACY_MANAGEMENT_PROMPT_VERSIONS,
-} from './summary-model';
 const json = (v: unknown) => v as Prisma.InputJsonValue;
 const lease = () => new Date(Date.now() + 300000);
 const active = ['QUEUED', 'GENERATING'];
@@ -33,7 +26,7 @@ export class CompanyUpdateService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly db: PrismaService,
     private readonly companies: CompanyService,
-    private readonly ai: AiResearchService,
+    @Optional() private readonly incremental?: IncrementalResearchService,
   ) {}
   onModuleInit() {
     this.timer = setInterval(
@@ -78,53 +71,10 @@ export class CompanyUpdateService implements OnModuleInit, OnModuleDestroy {
     const company = await this.db.company.findUnique({ where: { cik } });
     if (!company) throw new NotFoundException('请先读取公司详情');
     const id = `${cik}:update`;
-    if (mode === 'INITIAL') {
-      const summaries = await this.db.aiSummary.findMany({
-        where: {
-          companyCik: cik,
-          OR: [
-            {
-              section: 'mda',
-              promptVersion: {
-                in: [promptVersionFor('mda'), ...LEGACY_MDA_PROMPT_VERSIONS],
-              },
-            },
-            { section: 'risks', promptVersion: promptVersionFor('risks') },
-            {
-              section: 'business',
-              promptVersion: {
-                in: [
-                  BUSINESS_PROMPT_VERSION,
-                  ...LEGACY_BUSINESS_PROMPT_VERSIONS,
-                ],
-              },
-            },
-            {
-              section: 'management',
-              promptVersion: {
-                in: [
-                  MANAGEMENT_PROMPT_VERSION,
-                  ...LEGACY_MANAGEMENT_PROMPT_VERSIONS,
-                ],
-              },
-            },
-          ],
-        },
-        select: { section: true },
-      });
-      const available = new Set(summaries.map((x) => x.section));
-      if (
-        available.has('business') &&
-        (available.has('management') ||
-          (available.has('mda') && available.has('risks')))
-      )
-        return this.state(cik);
-      const previous = await this.db.aiTask.findUnique({ where: { id } });
-      // Automatic paid initialization is attempted only once, even after failures/restarts.
-      if (previous) return this.state(cik);
-    }
+    if (mode === 'INITIAL') return this.state(cik); // Compatibility endpoint is read-only; never auto-generate.
     const progress: CompanyUpdateProgress = {
       mode,
+      orchestrationVersion: 'filing-incremental-v1',
       stages: {
         financials: { status: mode === 'FULL' ? 'PENDING' : 'SKIPPED' },
         filing: { status: 'PENDING' },
@@ -132,7 +82,7 @@ export class CompanyUpdateService implements OnModuleInit, OnModuleDestroy {
         management: { status: 'PENDING' },
       },
     };
-    const inserted = await this.db.aiTask.createMany({
+    await this.db.aiTask.createMany({
       data: [
         {
           id,
@@ -144,7 +94,7 @@ export class CompanyUpdateService implements OnModuleInit, OnModuleDestroy {
       ],
       skipDuplicates: true,
     });
-    if (mode === 'INITIAL' && !inserted.count) return this.state(cik);
+
     await this.state(cik); // Mark expired work failed before allowing an explicit retry.
     const claimed = await this.db.aiTask.updateMany({
       where: { id, status: { notIn: active } },
@@ -169,6 +119,22 @@ export class CompanyUpdateService implements OnModuleInit, OnModuleDestroy {
         orderBy: { updatedAt: 'asc' },
       });
       if (!task) return;
+      const saved = task.progress as unknown as CompanyUpdateProgress;
+      if (
+        saved?.mode !== 'FULL' ||
+        saved.orchestrationVersion !== 'filing-incremental-v1'
+      ) {
+        await this.db.aiTask.updateMany({
+          where: { id: task.id, token: task.token, status: 'QUEUED' },
+          data: {
+            status: 'FAILED',
+            error: '旧版队列需显式更新确认，不自动执行付费任务',
+            leaseUntil: new Date(0),
+            token: null,
+          },
+        });
+        return;
+      }
       const claimed = await this.db.aiTask.updateMany({
         where: { id: task.id, token: task.token, status: 'QUEUED' },
         data: { status: 'GENERATING', leaseUntil: lease() },
@@ -241,32 +207,35 @@ export class CompanyUpdateService implements OnModuleInit, OnModuleDestroy {
       if (progress.mode === 'FULL')
         await stage('financials', async () => {
           const detail = await this.companies.getCompany(cik, true);
+          if (detail.valuationRefresh?.status === 'FAILED')
+            throw Error(
+              `${detail.valuationRefresh.error}；实际估值报告期 ${detail.valuationRefresh.asOf ?? '缺失'}，原检查时间 ${detail.valuationRefresh.checkedAt ?? '缺失'}`,
+            );
           if (detail.financialStatus !== 'READY')
             throw new Error('财务数据仍在其他任务中获取，请稍后重试');
         });
-      const filing = await stage('filing', () =>
-        this.ai.prepareFiling(
-          cik,
-          progress.mode === 'FULL',
-          progress.mode === 'INITIAL',
-        ),
-      );
-      if (filing) {
-        for (const kind of ['business', 'management'] as const) {
-          await stage(kind, () =>
-            this.ai.generate(cik, kind, progress.mode === 'FULL', filing),
-          );
-        }
-      } else {
-        progress.stages.business = {
-          status: 'SKIPPED',
-          error: '年报提取失败，保留原摘要',
-        };
-        progress.stages.management = {
-          status: 'SKIPPED',
-          error: '年报提取失败，保留原摘要',
-        };
-      }
+      const jobs = await stage('filing', async () => {
+        if (!this.incremental)
+          throw Error('增量研究服务未配置，禁止回退旧付费流程');
+        const jobs = await this.incremental.plan(cik, false);
+        progress.research = jobs;
+        await save();
+        return jobs;
+      });
+      if (jobs && this.incremental)
+        await stage('business', () => this.incremental!.updateRevenue(cik));
+      else progress.stages.business = { status: 'SKIPPED' };
+      progress.stages.management = { status: 'SKIPPED' };
+      if (jobs && this.incremental)
+        await stage('management', async () => {
+          await this.incremental!.execute(cik, jobs, save);
+          if (
+            jobs.some((j) =>
+              ['BLOCKED', 'FAILED', 'RUNNING', 'PENDING'].includes(j.status),
+            )
+          )
+            throw Error('部分研究待处理或失败，已完成结果保留');
+        });
       const stages = Object.values(progress.stages);
       const failed = stages.some((x) => x.status === 'FAILED');
       const status = failed

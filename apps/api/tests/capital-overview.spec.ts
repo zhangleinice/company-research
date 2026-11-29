@@ -9,7 +9,10 @@ import {
 } from '@company-research/shared';
 import { capitalOverview } from '../src/modules/financials/capital-overview';
 import { annualCapitalAllocation } from '../src/modules/financials/capital-allocation';
-import { cachedCapitalFlowFacts } from '../src/modules/financials/capital-flow-cache';
+import {
+  companyFactsCapitalFlows,
+  cachedCapitalFlowFacts,
+} from '../src/modules/financials/capital-flow-cache';
 const cik = '0000000001',
   accn = '0000000001-26-000001';
 const row = () =>
@@ -193,4 +196,86 @@ it('extracts bounded consolidated annual facts from four existing cached filings
       cachedCapitalFlowFacts(html, { ...f, cik: '0000000001' }),
     ).toThrow();
   }
+});
+
+it('uses freshly stored annual cash-flow facts with no offline file, preserves zero and never fills omitted facts', () => {
+  const r = row(),
+    p = {
+      ...provenance(),
+      capitalFlowFacts: {
+        version: CAPITAL_OVERVIEW_POLICY,
+        cik,
+        facts: [
+          fact('ProceedsFromIssuanceOfDebt', 40),
+          fact(
+            'EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents',
+            0,
+          ),
+        ],
+      },
+    };
+  const result = compute([fact('ProceedsFromIssuanceOfDebt', 999)], r, p);
+  expect(result.items.find((x) => x.key === 'debtIn')?.value).toBe(40);
+  expect(result.items.find((x) => x.key === 'fx')?.value).toBe(0);
+  expect(result.items.find((x) => x.key === 'investBuy')?.value).toBeNull();
+  expect(result.reconciliation.status).toBe('INCOMPLETE');
+  const emptyFile = capitalOverview(
+    r,
+    annualCapitalAllocation(r, p, cik),
+    { version: CAPITAL_OVERVIEW_POLICY, cik, facts: [] },
+    p,
+  );
+  expect(emptyFile.items.find((x) => x.key === 'debtIn')?.value).toBe(40);
+  p.capitalFlowFacts.facts[0].accessionNumber = '0000000001-26-000099';
+  expect(
+    compute([], r, p).items.find((x) => x.key === 'debtIn')?.value,
+  ).toBeNull();
+});
+
+it('standard capital facts select only the same annual filing and retain a genuine zero', () => {
+  const input = {
+    start: row().periodStart,
+    end: row().periodEnd,
+    accn,
+    filed: '2026-02-01',
+    form: '10-K',
+    val: 0,
+  };
+  const raw = {
+    cik,
+    facts: {
+      'us-gaap': {
+        ProceedsFromIssuanceOfDebt: {
+          units: {
+            USD: [
+              input,
+              { ...input, accn: '0000000001-26-000099', val: 999 },
+              { ...input, end: '2024-12-31', val: 777 },
+            ],
+          },
+        },
+      },
+    },
+  };
+  const facts = companyFactsCapitalFlows(raw, {
+    cik,
+    accessionNumber: accn,
+    reportDate: row().periodEnd,
+    filingDate: input.filed,
+    sourceUrl: fact('', 0).url,
+  });
+  expect(facts).toHaveLength(1);
+  expect(facts[0].value).toBe(0);
+  expect(() =>
+    companyFactsCapitalFlows(
+      { ...raw, cik: '0000000002' },
+      {
+        cik,
+        accessionNumber: accn,
+        reportDate: row().periodEnd,
+        filingDate: input.filed,
+        sourceUrl: fact('', 0).url,
+      },
+    ),
+  ).toThrow('身份');
 });

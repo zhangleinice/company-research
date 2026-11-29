@@ -37,6 +37,7 @@ model Company {
   annualFinancials AnnualFinancial[]
   quarterlyFinancials QuarterlyFinancial[]
   ownerEarningsEstimates OwnerEarningsEstimate[]
+  researchReport ResearchReport?
   @@index([isFavorite])
   @@map("companies")
 }
@@ -271,4 +272,15 @@ model OwnerEarningsEstimate {
  updatedAt DateTime @updatedAt
  @@unique([companyCik, periodEnd])
  @@map("owner_earnings_estimates")
+}
+
+// User Markdown is isolated from replaceable financial/AI research caches.
+model ResearchReport {
+  id String @id @default(cuid())
+  companyId String @unique
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  content String @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@map("research_reports")
 }

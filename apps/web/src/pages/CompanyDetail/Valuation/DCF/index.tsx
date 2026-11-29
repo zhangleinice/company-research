@@ -49,10 +49,28 @@ function Equation({
     </div>
   );
 }
-export function DcfCalculator({ ticker }: { ticker: string }) {
-  return <DcfCalculatorSession key={ticker} ticker={ticker} />;
+export function DcfCalculator({
+  ticker,
+  revision = 0,
+}: {
+  ticker: string;
+  revision?: number;
+}) {
+  return (
+    <DcfCalculatorSession
+      key={ticker}
+      ticker={ticker}
+      dataRevision={revision}
+    />
+  );
 }
-function DcfCalculatorSession({ ticker }: { ticker: string }) {
+function DcfCalculatorSession({
+  ticker,
+  dataRevision,
+}: {
+  ticker: string;
+  dataRevision: number;
+}) {
   const [baseline, setBaseline] = useState<ValuationBaseline | null>(null);
   const [refs, setRefs] = useState<ValuationReferences | null>(null);
   const [bridgeDraft, setBridgeDraft] = useState<{
@@ -84,12 +102,10 @@ function DcfCalculatorSession({ ticker }: { ticker: string }) {
     const c = new AbortController();
     setBaseline(null);
     setRefs(null);
-    setBridgeDraft(null);
     setError('');
     setRefsError('');
     setSimpleData(null);
     setSimpleError('');
-    setSettings(emptySimpleSettings());
     void fetchValuation(ticker, c.signal)
       .then((b) => {
         if (!c.signal.aborted) {
@@ -117,7 +133,7 @@ function DcfCalculatorSession({ ticker }: { ticker: string }) {
         if (!c.signal.aborted) setRefsError('债务、股数参考缓存暂不可用。');
       });
     return () => c.abort();
-  }, [ticker, revision]);
+  }, [ticker, revision, dataRevision]);
   const bridgeDefaults = useMemo(
     () =>
       refs?.equityBridge

@@ -17,13 +17,40 @@ export function editableBridge(
   draft: { ticker: string; research: EquityBridgeResearch } | null,
   ticker: string,
 ) {
-  const research =
+  if (
     draft?.ticker === ticker &&
     draft.research.references.cik === references.cik &&
     draft.research.references.fingerprint === references.fingerprint
-      ? draft.research
-      : referenceBridgeResearch(references);
-  return { ...emptyEquityBridge(), research };
+  )
+    return { ...emptyEquityBridge(), research: draft.research };
+  // Preserve ONLY explicit personal amounts for the same company across refreshed references.
+  // Default assumptions and deterministic debt/lease rules use the new reference snapshot.
+  const research = referenceBridgeResearch(references);
+  if (
+    draft?.ticker === ticker &&
+    draft.research.references.cik === references.cik
+  ) {
+    for (const key of Object.keys(research.items) as ResearchBridgeKey[]) {
+      const old = draft.research.items[key];
+      if (
+        [
+          'cash',
+          'shortInvestments',
+          'longInvestments',
+          'minority',
+          'preferred',
+          'otherClaims',
+          'shares',
+        ].includes(key) &&
+        !usesDefaultEstimate(draft.research, key as EquityDefaultKey)
+      ) {
+        research.items[key] = { ...old };
+        if (key === 'shares') research.sharesSelection = 'manual';
+      }
+    }
+  }
+
+  return { ...emptyEquityBridge(), research: readyTableResearch(research) };
 }
 export function editBridgeItem(
   research: EquityBridgeResearch,

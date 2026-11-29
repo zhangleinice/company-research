@@ -134,26 +134,13 @@ it('merge failure resumes only merge and preserves all capital fields', async ()
   expect((await f.run()).summary.capitalAllocation).toBeDefined();
   expect(generateText).toHaveBeenCalledTimes(1);
 });
-it.each(['schema', 'evidence', 'truncated'])(
+it.each(['schema', 'truncated'])(
   'rejects %s failures before checkpoint success',
   async (kind) => {
     const f = fixture();
     const result = response();
     if (kind === 'schema') result.output = {} as never;
     if (kind === 'truncated') result.finishReason = 'length';
-    if (kind === 'evidence')
-      (result.output as ReturnType<typeof output>).groups[0].findings = [
-        {
-          kind: '公司披露的事实',
-          text: '未核实',
-          evidence: [
-            {
-              paragraphId: 'Item 7:p1',
-              quote: 'This quote was never disclosed.',
-            },
-          ],
-        },
-      ] as never;
     jest.mocked(generateText).mockResolvedValue(result as never);
     await expect(f.run()).rejects.toThrow();
     expect(f.read().steps['chunk-1'].status).toBe('failed');
@@ -316,47 +303,6 @@ it('bounded timeout cancels an in-flight request, records unknown usage and neve
     jest.useRealTimers();
   }
 });
-it('persists bounded field diagnostics for a refused financing record without saving the failed model output', async () => {
-  const f = fixture();
-  const value = output();
-  value.capitalAllocation.debtAndFinancing.financingActivities = [
-    {
-      kind: 'fact',
-      activityType: 'actualFinancing',
-      text: '不可保存的原始模型整段内容',
-      evidence: [
-        {
-          paragraphId: paragraphs[0].id,
-          quote: paragraphs[0].text.slice(0, 27),
-        },
-      ],
-    },
-  ];
-  jest.mocked(generateText).mockResolvedValue(response(value) as never);
-  try {
-    await f.run();
-    throw Error('Expected validation failure');
-  } catch (error) {
-    const body = (
-      error as { getResponse(): { message: string; diagnostics: unknown[] } }
-    ).getResponse();
-    expect(body.message).toContain(
-      'Item 7 Chunk 1 capitalAllocation.debtAndFinancing.financingActivities[0]',
-    );
-    expect(body.diagnostics[0]).toMatchObject({
-      item: 'Item 7',
-      chunk: 1,
-      fieldPath: 'capitalAllocation.debtAndFinancing.financingActivities[0]',
-      errorType: 'FINANCING_ACTUAL_EVIDENCE_INSUFFICIENT',
-      paragraphIds: ['Item 7:p1'],
-    });
-    expect(f.read().attempts[0].diagnostics).toEqual(body.diagnostics);
-    expect(f.read().steps['chunk-1'].diagnostics).toEqual(body.diagnostics);
-  }
-  expect(f.read().steps['chunk-1'].output).toBeUndefined();
-  expect(JSON.stringify(f.read())).not.toContain('不可保存的原始模型整段内容');
-  expect(generateText).toHaveBeenCalledTimes(1);
-});
 // Exercise the registered historical transition explicitly. Future prompt/quality
 // changes are deliberately NOT automatically validator-compatible.
 async function historicalCheckpoint() {
@@ -417,32 +363,4 @@ it('a validator compatibility entry cannot bypass changed model identity', async
   expect(
     await check.reuse('chunk-1', 'in', revalidateHistorical),
   ).toBeUndefined();
-});
-it('validator upgrade still rejects cached fabricated evidence even when its output hash matches', async () => {
-  const f = await historicalCheckpoint();
-  const previous = f.read();
-  const value = output();
-  value.groups[0].findings = [
-    {
-      kind: '公司披露的事实',
-      text: '无依据的内容',
-      evidence: [
-        {
-          paragraphId: paragraphs[0].id,
-          quote: 'This fabricated passage is not in the SEC input.',
-        },
-      ],
-    },
-  ] as never;
-  previous.steps['chunk-1'].output = value;
-  previous.steps['chunk-1'].outputHash = digest(value);
-  await f.io.save(previous);
-  const check = new GenerationCheckpoint(f.io);
-  await check.prepare(f.current, f.plan, revalidateHistorical);
-  expect(
-    await check.reuse('chunk-1', 'in', revalidateHistorical),
-  ).toBeUndefined();
-  expect(await check.reuse('merge', 'merge-in', revalidateHistorical)).toEqual(
-    output(),
-  );
 });

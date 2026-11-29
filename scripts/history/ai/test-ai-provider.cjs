@@ -79,13 +79,24 @@ new SummaryModel(
     async () => {},
   )
   .then((result) => {
-    assert.deepEqual(result.summary, summary);
+    assert.deepEqual(result.summary, {
+      groups: summary.groups.map((group) => ({
+        ...group,
+        findings: group.findings.map((finding) => ({
+          ...finding,
+          evidence: finding.evidence.map((source) => ({
+            ...source,
+            locationStatus: 'AVAILABLE',
+          })),
+        })),
+      })),
+    });
     assert.equal(result.usage.calls, 1);
     assert.equal(result.usage.inputTokens, 9);
     assert.equal(result.usage.outputTokens, 10);
     assert.equal(requests, 1);
     console.log(
-      'PASS: Vercel SDK compatible JSON request, grounded output, model and token usage; no real requests.',
+      'PASS: Vercel SDK compatible JSON request, basic JSON and source location, model and token usage; no real requests.',
     );
   })
   .catch((e) => {

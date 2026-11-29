@@ -1,3 +1,6 @@
+import { AnnualResearchService } from './annual-research.service';
+import { SecFilingsService } from '../sec/sec-filings.service';
+import { referenceFromSource } from '../sec/filing-identity';
 import { RevenueService } from '../revenue/revenue.service';
 import {
   Injectable,
@@ -53,8 +56,31 @@ export class AiResearchService {
     private readonly client: SecClient,
     private readonly model: SummaryModel,
     @Optional() private readonly revenue?: RevenueService,
+    @Optional() private readonly filings?: SecFilingsService,
+    @Optional() private readonly annual?: AnnualResearchService,
   ) {}
   async state(cik: string, section: SummaryKind) {
+    const state = await this.legacyState(cik, section);
+    if (!this.annual || (section !== 'business' && section !== 'management'))
+      return state;
+    // Adapt only reads. FULL/INITIAL and all old generation/cache keys remain unchanged.
+    const legacy = state.summary
+      ? ({
+          ...state.summary,
+          createdAt: new Date(state.summary.createdAt),
+          updatedAt: new Date(state.summary.updatedAt),
+        } as AiSummary)
+      : null;
+    const row = await this.annual.adapt(cik, section, legacy);
+    if (!row || row === legacy) return state;
+    return {
+      ...state,
+      status: state.status === 'GENERATING' ? state.status : 'READY',
+      summary: serialize(row),
+      error: state.status === 'GENERATING' ? state.error : null,
+    };
+  }
+  private async legacyState(cik: string, section: SummaryKind) {
     if (section === 'management') {
       const [mda, risks, legacy] = await Promise.all([
         this.itemState(cik, 'mda'),
@@ -154,17 +180,28 @@ export class AiResearchService {
   ): Promise<AiFiling> {
     if (preferCache) {
       const cached = await this.db.aiFiling.findFirst({
-        where: { companyCik: cik, parserVersion: PARSER_VERSION },
+        where: {
+          companyCik: cik,
+          filingType: '10-K',
+          parserVersion: PARSER_VERSION,
+        },
         orderBy: { reportDate: 'desc' },
       });
-      if (cached) return cached;
+      if (cached && !this.filings) return cached;
+      if (cached && this.filings) {
+        const source = referenceFromSource(cached, '10-K');
+        if (await this.filings.cachedDocument(source))
+          return this.filings.parsedFiling(source);
+      }
     }
     const metadata = this.revenue
       ? await this.revenue.metadata(cik)
       : latest10K(
-          await this.client.getJson(
-            `https://data.sec.gov/submissions/CIK${cik}.json`,
-          ),
+          this.filings
+            ? await this.filings.submissions(cik)
+            : await this.client.getJson(
+                `https://data.sec.gov/submissions/CIK${cik}.json`,
+              ),
           cik,
         );
     const where = {
@@ -175,7 +212,16 @@ export class AiResearchService {
       },
     };
     const cached = await this.db.aiFiling.findUnique({ where });
-    if (cached && !refresh) return cached;
+    if (cached && !refresh && !this.filings) return cached;
+    if (this.filings) {
+      const source = referenceFromSource(metadata, '10-K');
+      const document = await this.filings.document(source);
+      if (this.revenue)
+        await this.revenue
+          .ensure(cik, true, { metadata, html: document.html })
+          .catch(() => undefined);
+      return this.filings.parsedFiling(source);
+    }
     let sections: Sections;
     try {
       const html = this.revenue
@@ -185,10 +231,14 @@ export class AiResearchService {
         await this.revenue
           .ensure(cik, true, { metadata, html })
           .catch(() => undefined);
-      sections = extractSections(html);
+      sections = extractSections(html, {
+        ...metadata,
+        cik,
+        filingType: '10-K',
+      });
     } catch (error) {
       throw new BadGatewayException(
-        error instanceof Error ? error.message : '10-K 提取失败',
+        `10-K 提取失败：${error instanceof Error ? error.message : '无法核准正文'}`,
       );
     }
     const data = {
@@ -301,9 +351,11 @@ export class AiResearchService {
             sourceUrl: prepared.sourceUrl,
           }
         : latest10K(
-            await this.client.getJson(
-              `https://data.sec.gov/submissions/CIK${cik}.json`,
-            ),
+            this.filings
+              ? await this.filings.submissions(cik)
+              : await this.client.getJson(
+                  `https://data.sec.gov/submissions/CIK${cik}.json`,
+                ),
             cik,
           );
       const where = {
@@ -359,7 +411,11 @@ export class AiResearchService {
         );
       const sections = filing.sections as unknown as Sections;
       const originals = sections[item];
-      const paragraphs = originals.map((p) => ({ ...p }));
+      if (!Array.isArray(originals) || !originals.length)
+        throw new BadGatewayException(
+          `${item} 提取失败：本章节缺失或边界未核准，未调用AI；其他有效章节已保留`,
+        );
+      const paragraphs = originals.map(({ id, text }) => ({ id, text }));
       const execution = lease
         ? {
             source: {

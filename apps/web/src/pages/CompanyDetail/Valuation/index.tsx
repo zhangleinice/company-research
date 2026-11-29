@@ -18,7 +18,7 @@ export function IntrinsicValuation({
           label: 'DCF',
           children: (
             <Card className="valuation-card" title="内在价值">
-              <DcfCalculator ticker={ticker} />
+              <DcfCalculator ticker={ticker} revision={revision} />
             </Card>
           ),
         },

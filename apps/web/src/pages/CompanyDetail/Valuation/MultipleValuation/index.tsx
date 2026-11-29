@@ -80,9 +80,15 @@ export function MultipleValuation({
   ticker: string;
   revision?: number;
 }) {
-  return <MultipleSession key={`${ticker}:${revision}`} ticker={ticker} />;
+  return <MultipleSession key={ticker} ticker={ticker} revision={revision} />;
 }
-function MultipleSession({ ticker }: { ticker: string }) {
+function MultipleSession({
+  ticker,
+  revision,
+}: {
+  ticker: string;
+  revision: number;
+}) {
   const [data, setData] = useState<MultipleInputs | null>(null),
     [error, setError] = useState(''),
     [s, set] = useState<MultipleSettings>(emptyMultipleSettings);
@@ -96,7 +102,7 @@ function MultipleSession({ ticker }: { ticker: string }) {
         if (!c.signal.aborted) setError(e.message);
       });
     return () => c.abort();
-  }, [ticker]);
+  }, [ticker, revision]);
   const r = resolveMultiples(data, s, peData, costs),
     update = (patch: Partial<MultipleSettings>) => set({ ...s, ...patch });
   const override = (

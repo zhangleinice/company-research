@@ -282,3 +282,13 @@ test('shared result presentation emphasizes one price and keeps substituted calc
   assert.ok(missing.includes('multiple-valuation-fair-value">—'));
   assert.ok(!missing.includes('0.00'));
 });
+
+test('data refresh preserves the multiple valuation session while company switches isolate it', () => {
+  const before = MultipleValuation({ ticker: 'GOOGL', revision: 1 });
+  const after = MultipleValuation({ ticker: 'GOOGL', revision: 2 });
+  const other = MultipleValuation({ ticker: 'AAPL', revision: 2 });
+  assert.equal(before.type, after.type);
+  assert.equal(before.key, after.key);
+  assert.notEqual(before.key, other.key);
+  assert.equal(after.props.revision, 2);
+});

@@ -19,7 +19,7 @@ export function BuybacksModule({
   const buyback = allocation?.buybackToFcf ?? unknown(unavailable);
   return (
     <section data-analysis-module="repurchases">
-      <Card className="analysis-module" title="Share Repurchases · 股票回购">
+      <Card className="analysis-module" title="股票回购">
         <Typography.Paragraph className="analysis-period">
           {period}
         </Typography.Paragraph>

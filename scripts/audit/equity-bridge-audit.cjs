@@ -43,11 +43,6 @@ async function main() {
   };
   const controller = new ValuationController(
     sec,
-    {
-      getJson: () => {
-        throw Error('SEC forbidden');
-      },
-    },
     db,
   );
   const report = {

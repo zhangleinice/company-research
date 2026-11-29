@@ -1,65 +1,56 @@
-import { Space } from 'antd';
+import { useState } from 'react';
+import { Tabs } from 'antd';
 import type { CompanyDetail } from '@company-research/shared';
 import type { CachedResearch } from '../hooks/useCachedResearch.js';
-import { managementPeriods } from './utils/management-periods.js';
-import { CapitalAllocationOverview } from './CapitalAllocation/index.js';
-import { DividendsModule } from './Dividends/index.js';
-import { BuybacksModule } from './Buybacks/index.js';
-import { ReinvestmentModule } from './Reinvestment/index.js';
-import { AcquisitionsModule } from './Acquisitions/index.js';
-import { DebtFinancingModule } from './DebtFinancing/index.js';
+import { CapitalAllocationContent } from './CapitalAllocationContent.js';
+import { useFilingResearch } from './hooks/useFilingResearch.js';
+import { OperatingAnalysis } from './OperatingAnalysis/index.js';
+import { Risks } from './Risks/index.js';
+import { MaterialEvents } from './MaterialEvents/index.js';
 export function ManagementAnalysis({
   detail,
   research,
   updating = false,
+  cik,
+  revision = 0,
 }: {
   detail: Pick<CompanyDetail, 'annual'>;
   research?: CachedResearch;
   updating?: boolean;
+  cik?: string;
+  revision?: number;
 }) {
-  const rows = managementPeriods(detail),
-    latest = rows[0];
-  const period = latest
-    ? `${latest.fiscalYear ?? ''} 财年 · ${latest.periodStart} 至 ${latest.periodEnd}`
-    : '暂无完整年度财务数据';
+  const [active, setActive] = useState('capital');
+  const data = useFilingResearch(cik, revision);
   return (
-    <Space orientation="vertical" size={24} className="full-width">
-      <CapitalAllocationOverview rows={rows} />
-      <DividendsModule
-        rows={rows}
-        latest={latest}
-        period={period}
-        research={research}
-        updating={updating}
-      />
-      <BuybacksModule
-        rows={rows}
-        latest={latest}
-        period={period}
-        research={research}
-        updating={updating}
-      />
-      <ReinvestmentModule
-        rows={rows}
-        latest={latest}
-        period={period}
-        research={research}
-        updating={updating}
-      />
-      <AcquisitionsModule
-        rows={rows}
-        latest={latest}
-        period={period}
-        research={research}
-        updating={updating}
-      />
-      <DebtFinancingModule
-        rows={rows}
-        latest={latest}
-        period={period}
-        research={research}
-        updating={updating}
-      />
-    </Space>
+    <Tabs
+      activeKey={active}
+      onChange={setActive}
+      destroyOnHidden={false}
+      items={[
+        {
+          key: 'capital',
+          label: '资本配置',
+          children: (
+            <CapitalAllocationContent
+              detail={detail}
+              research={research}
+              updating={updating}
+            />
+          ),
+        },
+        {
+          key: 'operating',
+          label: '经营分析',
+          children: <OperatingAnalysis data={data} />,
+        },
+        { key: 'risks', label: '风险分析', children: <Risks data={data} /> },
+        {
+          key: 'events',
+          label: '重大事项',
+          children: <MaterialEvents data={data.events} />,
+        },
+      ]}
+    />
   );
 }

@@ -11,5 +11,5 @@ coverage/
 apps/api/data/
 
 # Disposable browser screenshots, traces, and validation output.
-# Keep curated docs/validation evidence and test fixtures tracked.
+# Keep curated test fixtures tracked.
 /artifacts/

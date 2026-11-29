@@ -1,3 +1,4 @@
+import { ResearchReport } from '../ResearchReport/index.js';
 import { useState } from 'react';
 import { IntrinsicValuation } from '../Valuation/index.js';
 import { useCachedResearch } from '../hooks/useCachedResearch.js';
@@ -55,7 +56,7 @@ export function CompanyResearchSections({
             </Button>
             <Popconfirm
               title="更新数据"
-              description="将重新获取 SEC 财务数据和最新年报，并重新生成两个 AI 摘要，可能产生 API 费用。是否继续？"
+              description="将更新SEC财务及申报数据，复用有效研究，仅生成缺失研究，可能产生AI费用。失败或待核准任务不会自动重试。是否继续？"
               onConfirm={onUpdate}
               disabled={updating}
             >
@@ -137,6 +138,9 @@ export function CompanyResearchSections({
             label: '管理层',
             children: (
               <ManagementAnalysis
+                key={detail.cik}
+                cik={detail.cik}
+                revision={revision}
                 detail={detail}
                 research={managementResearch}
                 updating={updating}
@@ -153,6 +157,11 @@ export function CompanyResearchSections({
                 revision={revision}
               />
             ),
+          },
+          {
+            key: 'research-report',
+            label: '研究报告',
+            children: <ResearchReport cik={detail.cik} />,
           },
         ]}
       />

@@ -19,7 +19,7 @@ export function DividendsModule({
   const payout = allocation?.payoutRatio ?? unknown(unavailable);
   return (
     <section data-analysis-module="dividends">
-      <Card className="analysis-module" title="Dividends · 股息分红">
+      <Card className="analysis-module" title="股息分红">
         <Typography.Paragraph className="analysis-period">
           {period}
         </Typography.Paragraph>

@@ -51,11 +51,7 @@ it('quality route reads caches without invoking the SEC client, resolver, or a d
     company: { findFirst: jest.fn().mockResolvedValue(null) },
     valuationCache: { findFirst: jest.fn().mockResolvedValue(null) },
   };
-  const controller = new ValuationController(
-    sec as never,
-    client as never,
-    db as never,
-  );
+  const controller = new ValuationController(sec as never, db as never);
   const result = await controller.quality('MSFT');
   expect(result.ticker).toBe('MSFT');
   expect(result.capex.value).toBeNull();

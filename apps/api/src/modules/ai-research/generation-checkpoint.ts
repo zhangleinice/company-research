@@ -25,10 +25,9 @@ export const digest = (value: unknown) =>
 export const validationFingerprint = () =>
   digest([
     readFileSync(require.resolve('./summary-schema'), 'utf8'),
+    readFileSync(require.resolve('./basic-research-validation'), 'utf8'),
     readFileSync(require.resolve('./capital-information'), 'utf8'),
     readFileSync(require.resolve('./item-extraction'), 'utf8'),
-    readFileSync(require.resolve('./financing-facts'), 'utf8'),
-    readFileSync(require.resolve('./item7-quality'), 'utf8'),
   ]);
 export interface GenerationSource {
   cik: string;
@@ -88,6 +87,8 @@ const checkpointSchema = z.object({
   steps: z.record(z.string(), stepSchema),
   attempts: z.array(attemptSchema),
 });
+export const readGenerationCheckpoint = (value: unknown) =>
+  checkpointSchema.parse(value);
 export type GenerationAttempt = z.infer<typeof attemptSchema>;
 export type GenerationCheckpointData = z.infer<typeof checkpointSchema>;
 export interface GenerationUsage {
@@ -104,7 +105,7 @@ export interface GenerationUsage {
   historicalUnknownUsageRequests: number;
 }
 /** One active plan and a bounded request ledger; no intermediate result is an AiSummary. */
-export class GenerationCheckpoint {
+export class GenerationCheckpoint<T = GeneratedSummary> {
   private data!: GenerationCheckpointData;
   readonly runId = randomUUID();
   private reusedChunks = 0;
@@ -114,7 +115,7 @@ export class GenerationCheckpoint {
   async prepare(
     identity: Record<string, unknown>,
     plan: GenerationCheckpointData['plan'],
-    revalidate?: (value: unknown, key: string) => GeneratedSummary,
+    revalidate?: (value: unknown, key: string) => T,
   ) {
     const parsed = checkpointSchema.safeParse(await this.io.load());
     const identityHash = digest(identity);
@@ -197,8 +198,8 @@ export class GenerationCheckpoint {
   async reuse(
     key: string,
     inputHash: string,
-    validate: (value: unknown) => GeneratedSummary,
-  ): Promise<GeneratedSummary | undefined> {
+    validate: (value: unknown) => T,
+  ): Promise<T | undefined> {
     const s = this.data.steps[key];
     if (s?.status !== 'succeeded' || s.inputHash !== inputHash)
       return undefined;
@@ -246,7 +247,7 @@ export class GenerationCheckpoint {
   async success(
     key: string,
     inputHash: string,
-    output: GeneratedSummary,
+    output: T,
     attempt?: GenerationAttempt,
   ) {
     if (attempt) {

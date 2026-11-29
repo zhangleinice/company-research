@@ -1,4 +1,6 @@
 export interface SecEvidence {
+  /** Source lookup only; does not certify the summary's meaning. */
+  locationStatus?: 'AVAILABLE' | 'UNAVAILABLE';
   paragraphId: string;
   quote: string;
 }

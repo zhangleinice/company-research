@@ -190,3 +190,49 @@ export function fetchMultipleInputs(
     signal,
   );
 }
+
+export function fetchResearchReport(cik: string, signal?: AbortSignal) {
+  return requestJson<import('@company-research/shared').ResearchReportResponse>(
+    `/api/companies/${encodeURIComponent(cik)}/research-report`,
+    signal,
+  );
+}
+
+export function saveResearchReport(
+  cik: string,
+  body: import('@company-research/shared').SaveResearchReportRequest,
+  signal?: AbortSignal,
+) {
+  return requestJson<import('@company-research/shared').ResearchReportResponse>(
+    `/api/companies/${encodeURIComponent(cik)}/research-report`,
+    signal,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    },
+  );
+}
+
+export interface AnnualResearchState {
+  status: string;
+  error: string | null;
+  record: import('@company-research/shared').AnnualResearchRecord | null;
+}
+export function fetchAnnualResearch(cik: string, signal?: AbortSignal) {
+  return requestJson<AnnualResearchState>(
+    `/api/companies/${encodeURIComponent(cik)}/annual-research`,
+    signal,
+  );
+}
+export function fetchQuarterlyResearch(cik: string, signal?: AbortSignal) {
+  return requestJson<
+    import('@company-research/shared').QuarterlyResearchWindow
+  >(`/api/companies/${encodeURIComponent(cik)}/quarterly-research`, signal);
+}
+export function fetchMaterialEvents(cik: string, signal?: AbortSignal) {
+  return requestJson<import('@company-research/shared').MaterialEventsWindow>(
+    `/api/companies/${encodeURIComponent(cik)}/material-events`,
+    signal,
+  );
+}

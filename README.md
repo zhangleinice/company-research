@@ -5,9 +5,9 @@
 ## 核心功能
 
 - 公司目录、搜索、分页和收藏；按CIK关联，Ticker别名共享财务记录和收藏状态。
-- 公司详情：Business Model、Enterprise Quality、Management、Valuation四个业务Tab。
+- 公司详情：Business Model、Enterprise Quality、Management、Valuation、Research Report五个业务Tab。
 - 企业质量：Growth、Profitability & Capital Returns、Cash Flow、Financial Health；年度／独立季度指标、趋势图及适用的ROIC。
-- 管理层：最新完整财年的资本配置图，以及股息、回购、业务投资、收购、债务融资详细分析。
+- 管理层：Capital Allocation、Operating Analysis、Risks、Material Events四个二级Tab，包含资本配置双视图及五项详细分析、年度／季度研究和重大事项。
 - 估值：DCF、PE & PEG两个Tab，保留参数调整、来源说明与固定安全边际参考；不接入股价／市值行情。
 - 并购候选列表：FMP记录标记为待核实，不代表已确认的收购协议。
 
@@ -84,7 +84,7 @@ npm start
 - 列表、搜索和收藏只读取基础目录及数据库缓存，不获取Company Facts。首次进入详情按需获取单家公司财务数据，后续访问复用PostgreSQL缓存；取消收藏不删除财务记录。
 - 顶部更新操作沿用现有后台任务流程，可能包含AI摘要处理。财务专项验证脚本与付费AI操作应分别理解，不应为测试随意触发完整更新。
 - Company Facts用于财务指标；Submissions定位申报并提供公司资料。收入明细复用10-K Inline XBRL中的原始行式披露，保留表格、行序、名称及来源，不跨表加总。
-- Business及Management摘要使用独立AI任务与持久化缓存；Item 1A后台保留，但没有独立Risks前端。财务数字由确定性代码取得和计算，不由AI生成。
+- AI以10-K、10-Q、8-K申报为单位结构化总结，按业务块读取及展示，保留历史缓存兼容；普通浏览不调用付费AI。财务数字由确定性代码取得和计算，不由AI生成。
 - 期间流量与期末余额分开处理；适用流量可用可靠YTD端点差分得到单季度，EPS和加权平均股数不做简单累计相减。缺失值保持 `null`，保留原始概念、期间及申报来源。
 - DCF假设与SEC事实分开标识，不将OCF−CapEx直接当作已核准FCFF，不将未知资产、债务或索偿默认为零。
 - 不下载全市场Company Facts ZIP，不进行全市场财务预取。旧批量同步入口已停用，离线解析工具及测试夹具保留。
@@ -117,4 +117,6 @@ npm run test:db
 
 `docs/`仅保留PRD和TDD，不再维护历史阶段设计与验收文档。仍被历史测试／交叉验证读取的机器证据保留在`apps/api/tests/fixtures/financial-evidence/`，不是正式页面默认数据；其他临时报告、截图和日志写入被忽略的`artifacts/`。
 
-企业质量`GET /api/companies/:ticker/valuation/quality`只读数据库；普通财务、独立估值和本地资本配置缓存并非统一自动刷新。旧缓存缺少字段时保留缺失。离线回填工具的范围、预览／写入选项及备份要求见脚本说明，不为检查而触发完整更新、生产重建或付费AI。
+公司详情“更新数据”执行FULL：刷新Submissions → CompanyFacts → 共用财报原文的财务、估值缓存与当前年度资本配置补充 → 收入原表 → 增量研究。已有有效研究复用，明确失败／部分成功任务不自动重复付费；新申报或缺失研究可能产生费用。估值刷新失败保留旧有效缓存并显示实际期间。DCF、PE、PEG当前页面手动参数、收藏及Research Report不被覆盖。
+
+普通浏览和企业质量`GET /api/companies/:ticker/valuation/quality`不生成AI。旧缓存缺少字段仍保留缺失，FULL不承诺补齐全部历史。行业PE、WACC／Ke及SIC映射、FMP线索不属于单公司FULL；定向修复与静态行业更新见脚本说明。

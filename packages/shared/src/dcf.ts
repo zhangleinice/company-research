@@ -313,6 +313,11 @@ export interface ValuationFact {
   items: Record<string, unknown>[];
 }
 export interface ValuationBaseline {
+  inputIdentity?: {
+    companyFactsHash: string;
+    submissionsHash: string;
+    acquiredAt: string;
+  };
   bridgeDisclosures?: import('./bridge-disclosures.js').BridgeDisclosures;
   quality?: import('./enterprise-quality.js').EnterpriseQuality;
   ticker: string;

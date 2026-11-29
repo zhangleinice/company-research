@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BUSINESS_MODEL_PROMPT_VERSION } from '@company-research/shared';
 import type { ConfigService } from '@nestjs/config';
 import type { Item, Paragraph } from './filing-parser';
 export type ExtractionKind = 'business' | 'mda' | 'risks';
@@ -8,9 +9,9 @@ export const ITEM_FOR: Record<ExtractionKind, Item> = {
   risks: 'Item 1A',
 };
 export const ITEM_PROMPT_VERSIONS = {
-  business: 'business-model-v4',
-  mda: 'item7-management-v3',
-  risks: 'item1a-risks-v1',
+  business: BUSINESS_MODEL_PROMPT_VERSION,
+  mda: 'item7-management-v4-basic',
+  risks: 'item1a-risks-v2-basic',
 } as const;
 /** Estimates are diagnostics only, never used as a context-window guarantee. */
 export function tokenEstimate(system: string, paragraphs: Paragraph[]) {

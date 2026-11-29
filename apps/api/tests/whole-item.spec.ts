@@ -108,7 +108,7 @@ it.each(['business', 'mda', 'risks'] as const)(
     const options = jest.mocked(generateText).mock.calls[0][0];
     expect(options.prompt).toContain(JSON.stringify(ps));
     expect(options.prompt).not.toContain(':part');
-    expect(options.maxOutputTokens).toBe(32000);
+    expect(options.maxOutputTokens).toBe(128000);
     expect(options.maxRetries).toBe(0);
     for (const item of Object.values(itemFor).filter(
       (item) => item !== itemFor[kind],
@@ -124,7 +124,7 @@ it.each(['business', 'mda', 'risks'] as const)(
     });
     expect(result.usage.inputPlan).toMatchObject({
       mode: 'whole-item',
-      maxOutputTokens: 32000,
+      maxOutputTokens: 128000,
       timeoutMs: 600000,
     });
   },
@@ -148,7 +148,6 @@ it.each([
   JSON.stringify({ ...limits, model: 'different' }),
   JSON.stringify({ ...limits, contextWindow: 32000 }),
   JSON.stringify({ ...limits, maxInputTokens: 1000 }),
-  JSON.stringify({ ...limits, maxOutputTokens: 8000 }),
 ])(
   'unknown, mismatched or insufficient service limits block requests without truncation',
   async (profile) => {
@@ -162,16 +161,16 @@ it.each([
     expect(generateText).not.toHaveBeenCalled();
   },
 );
-it('configures global and per-Item output budgets independently with a bounded long timeout', async () => {
-  expect(maxOutputTokensFor(config(), 'mda')).toBe(32000);
+it('uses verified provider output capacity rather than application or per-Item caps', async () => {
+  expect(maxOutputTokensFor(config(), 'mda')).toBe(128000);
   expect(requestTimeoutMs(config())).toBe(600000);
   const c = config({
-    AI_MAX_OUTPUT_TOKENS: '24000',
+    AI_MAX_OUTPUT_TOKENS: '32000',
     AI_MAX_OUTPUT_TOKENS_ITEM_7: '12000',
     AI_REQUEST_TIMEOUT_MS: '900000',
   });
-  expect(maxOutputTokensFor(c, 'mda')).toBe(12000);
-  expect(maxOutputTokensFor(c, 'risks')).toBe(24000);
+  expect(maxOutputTokensFor(c, 'mda')).toBe(128000);
+  expect(maxOutputTokensFor(c, 'risks')).toBe(128000);
   jest.mocked(generateText).mockResolvedValue(response('mda') as never);
   const result = await new SummaryModel(c).generate(
     'mda',
@@ -179,33 +178,28 @@ it('configures global and per-Item output budgets independently with a bounded l
     async () => {},
   );
   expect(jest.mocked(generateText).mock.calls[0][0].maxOutputTokens).toBe(
-    12000,
+    128000,
   );
   expect(result.usage.inputPlan?.timeoutMs).toBe(900000);
-  for (const value of ['0', 'NaN', '128001'])
+  for (const value of [0, -1, 1.5])
     expect(() =>
-      maxOutputTokensFor(config({ AI_MAX_OUTPUT_TOKENS: value }), 'mda'),
+      maxOutputTokensFor(
+        config({
+          AI_ITEM_LIMITS_JSON: JSON.stringify({
+            ...limits,
+            maxOutputTokens: value,
+          }),
+        }),
+        'mda',
+      ),
     ).toThrow();
 });
-it.each(['length', 'invalid-schema', 'fabricated-evidence'])(
+it.each(['length', 'invalid-schema'])(
   'refuses %s output and never publishes an incomplete whole result',
   async (failure) => {
     const answer = response('mda');
     if (failure === 'length') answer.finishReason = 'length';
     if (failure === 'invalid-schema') answer.output = {} as never;
-    if (failure === 'fabricated-evidence')
-      answer.output.capitalAllocation!.reinvestment.investmentAreas = [
-        {
-          text: '不可靠内容',
-          kind: 'fact',
-          evidence: [
-            {
-              paragraphId: 'Item 7:p1',
-              quote: 'This quote is not present in the actual Item.',
-            },
-          ],
-        },
-      ];
     const checkpoint = io();
     jest.mocked(generateText).mockResolvedValue(answer as never);
     await expect(

@@ -67,7 +67,6 @@ async function main() {
       },
       getCompanyFacts: forbidden,
     },
-    { getJson: forbidden },
     db,
   );
   const compactEstimate = (x) => ({ ...x, points: undefined });

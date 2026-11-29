@@ -130,6 +130,14 @@ function setup() {
     });
   const db = {
     company: model,
+    $executeRaw: jest.fn(),
+    valuationCache: {
+      findUnique: jest.fn().mockResolvedValue(null),
+      upsert: jest.fn(
+        async (input: { update: { data: Record<string, unknown> } }) =>
+          input.update.data,
+      ),
+    },
     annualFinancial: { upsert: upsertPeriod('annualFinancials') },
     quarterlyFinancial: { upsert: upsertPeriod('quarterlyFinancials') },
     $transaction: jest.fn(async (operation: unknown): Promise<unknown> =>
@@ -165,6 +173,39 @@ function setup() {
       industry: 'Fixture industry',
     })),
   };
+  const getFinancialInputs = jest.fn(async (cik: string) => ({
+    facts: await sec.getCompanyFacts(cik),
+    submissions: {
+      cik,
+      sic: '7370',
+      filings: {
+        recent: {
+          form: ['10-K'],
+          reportDate: ['2025-12-31'],
+          filingDate: ['2026-02-01'],
+          accessionNumber: ['fixture'],
+        },
+      },
+    },
+    disclosures: [],
+    depreciationDisclosures: [],
+    diagnostics: [],
+    sic: '7370',
+    industry: 'Fixture industry',
+    capital: {
+      periodEnd: '2025-12-31',
+      version: 'capital-allocation-overview-v1',
+      cik,
+      facts: [],
+      diagnostics: [],
+    },
+    inputIdentity: {
+      companyFactsHash: 'facts',
+      submissionsHash: 'sub',
+      acquiredAt: new Date().toISOString(),
+    },
+  }));
+  Object.assign(sec, { getFinancialInputs });
   const service = new CompanyService(
     sec as unknown as SecService,
     new FinancialService(),
@@ -426,4 +467,31 @@ describe('company directory and on-demand cache boundaries', () => {
       BadRequestException,
     );
   });
+});
+
+it('shares one SEC batch between stored rows and valuation and retains old valuation on write failure', async () => {
+  const e = setup();
+  const first = await e.service.getCompany('GOOGL');
+  expect(first.valuationRefresh?.status).toBe('READY');
+  const stored = e.rows.get('0001652044')!.annualFinancials[0];
+  const write = e.db.valuationCache.upsert.mock.calls[0][0];
+  expect(write.update.data.inputIdentity).toEqual(
+    (stored.sources as Record<string, unknown>).financialInputIdentity,
+  );
+  expect(
+    (stored.sources as Record<string, unknown>).capitalFlowFacts,
+  ).toMatchObject({
+    cik: '0001652044',
+    version: 'capital-allocation-overview-v1',
+  });
+  const previous = structuredClone(write.update.data);
+  e.db.valuationCache.findUnique.mockResolvedValue({ data: previous } as never);
+  e.db.valuationCache.upsert.mockRejectedValueOnce(Error('write failed'));
+  const after = await e.service.getCompany('GOOGL', true);
+  expect(after.financialStatus).toBe('READY');
+  expect(after.valuationRefresh).toMatchObject({
+    status: 'FAILED',
+    asOf: previous.asOf,
+  });
+  expect(previous).toEqual(write.update.data);
 });

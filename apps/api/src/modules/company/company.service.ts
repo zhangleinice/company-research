@@ -1,9 +1,5 @@
-import type { DepreciationDisclosure } from '../financials/depreciation-amortization';
+import { valuationBaseline } from '../valuation/baseline';
 import { healthRatios } from '../financials/health-ratios';
-import {
-  hasDebtBalanceFacts,
-  type DebtDisclosure,
-} from '../financials/debt-disclosure';
 import { verifiedLiquidity } from '../financials/financial-health';
 import { annualCapitalAllocation } from '../financials/capital-allocation';
 import {
@@ -333,27 +329,13 @@ export class CompanyService {
       return this.detail(current);
     }
     try {
-      const facts = await this.sec.getCompanyFacts(company.cik);
-      let disclosures: DebtDisclosure[] = [],
-        diagnostics: string[] = [],
-        depreciationDisclosures: DepreciationDisclosure[] = [];
-      if (hasDebtBalanceFacts(facts)) {
-        try {
-          const evidence = await this.sec.getDebtDisclosures(company.cik);
-          disclosures = evidence.disclosures;
-          depreciationDisclosures = evidence.depreciationDisclosures ?? [];
-          diagnostics = evidence.diagnostics;
-        } catch {
-          diagnostics = [
-            'SEC debt disclosure fallback unavailable; CompanyFacts retained',
-          ];
-        }
-      }
-      const basic = await this.sec.getCompany(company.ticker).catch(() => null);
+      const batch = await this.sec.getFinancialInputs(company.cik, refresh);
+      const { facts, disclosures, depreciationDisclosures, diagnostics } =
+        batch;
       const parsed = this.financials.normalize(
         facts,
         disclosures,
-        basic?.sic ?? null,
+        batch.sic,
         depreciationDisclosures,
       );
       for (const row of [...parsed.annual, ...parsed.quarterly])
@@ -361,6 +343,12 @@ export class CompanyService {
           version: 'debt-disclosure-v1',
           diagnostics,
         };
+      for (const row of [...parsed.annual, ...parsed.quarterly])
+        row.sources.financialInputIdentity = batch.inputIdentity;
+      for (const row of parsed.annual)
+        if (row.periodEnd === batch.capital.periodEnd) {
+          row.sources.capitalFlowFacts = batch.capital;
+        }
       if (!parsed.annual.length && !parsed.quarterly.length)
         throw new BadGatewayException(
           'SEC has no supported annual or independent quarterly data for this company',
@@ -380,7 +368,7 @@ export class CompanyService {
               fetchStartedAt: null,
               fetchToken: null,
               lastError: null,
-              ...(basic?.industry ? { industry: basic.industry } : {}),
+              ...(batch.industry ? { industry: batch.industry } : {}),
             },
           });
           if (!owns.count)
@@ -416,12 +404,64 @@ export class CompanyService {
         },
         { timeout: 20000 },
       );
-      return this.detail(
+      let valuationRefresh: NonNullable<CompanyDetail['valuationRefresh']>;
+      try {
+        const data = {
+          ...valuationBaseline(
+            facts as Parameters<typeof valuationBaseline>[0],
+            batch.submissions as unknown as Parameters<
+              typeof valuationBaseline
+            >[1],
+            company.ticker,
+            company.cik,
+            disclosures,
+            depreciationDisclosures,
+          ),
+          inputIdentity: batch.inputIdentity,
+        };
+        await this.prisma.$transaction(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`valuation:${company.cik}`}))`;
+          const old = await tx.valuationCache.findUnique({
+            where: { cik: company.cik },
+          });
+          const oldData = old?.data as { asOf?: string } | undefined;
+          if (oldData?.asOf && oldData.asOf > data.asOf)
+            throw Error('估值缓存已有更新报告期，未覆盖');
+          const stored = JSON.parse(
+            JSON.stringify(data),
+          ) as Prisma.InputJsonValue;
+          await tx.valuationCache.upsert({
+            where: { cik: company.cik },
+            create: { cik: company.cik, data: stored },
+            update: { data: stored },
+          });
+        });
+        valuationRefresh = {
+          status: 'READY',
+          asOf: data.asOf,
+          checkedAt: data.checkedAt,
+          error: null,
+        };
+      } catch {
+        const old = await this.prisma.valuationCache
+          .findUnique({ where: { cik: company.cik } })
+          .catch(() => null);
+        const prior = old?.data as
+          { asOf?: string; checkedAt?: string } | undefined;
+        valuationRefresh = {
+          status: 'FAILED',
+          asOf: prior?.asOf ?? null,
+          checkedAt: prior?.checkedAt ?? null,
+          error: '财务数据已更新；估值缓存更新失败，保留旧有效数据',
+        };
+      }
+      const detail = await this.detail(
         await this.prisma.company.findUniqueOrThrow({
           where: { cik: company.cik },
           include: financialRelations,
         }),
       );
+      return { ...detail, valuationRefresh };
     } catch (error) {
       await this.prisma.company.updateMany({
         where: { cik: company.cik, fetchToken: token },

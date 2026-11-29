@@ -1,75 +1,44 @@
-import { load } from 'cheerio';
+import {
+  parseFilingSections,
+  SECTION_PARSER_VERSION,
+  type FilingIdentity,
+} from './filing-sections';
+export { parseFilingSections, SECTION_PARSER_VERSION } from './filing-sections';
+export type {
+  ParsedFiling,
+  ParsedSection,
+  FilingIdentity,
+} from './filing-sections';
 
-export const PARSER_VERSION = 'items-v2';
+export const PARSER_VERSION = SECTION_PARSER_VERSION;
 export type Item = 'Item 1' | 'Item 1A' | 'Item 7';
 export interface Paragraph {
   id: string;
   text: string;
 }
 export type Sections = Record<Item, Paragraph[]>;
-const titles: Record<Item, RegExp> = {
-  'Item 1': /^business\b/i,
-  'Item 1A': /^risk factors\b/i,
-  'Item 7': /^management(?:[’']s)?\s+discussion/i,
-};
 
-/** Only full heading lines qualify; short TOC ranges are rejected. Fail closed. */
-export function extractSections(html: string): Sections {
-  const $ = load(html);
-  $(
-    'script,style,noscript,ix\\:header,[hidden],[style*="display:none"],[style*="display: none"]',
-  ).remove();
-  $('td,th').each((_, el) => {
-    $(el).append(' | ');
+/** Legacy three-Item projection; missing unrelated Items do not discard valid sections. */
+export function extractSections(
+  html: string,
+  identity?: FilingIdentity,
+): Sections {
+  const parsed = parseFilingSections(html, { filingType: '10-K', identity });
+  const entries = (['Item 1', 'Item 1A', 'Item 7'] as const).map((item) => {
+    const section = parsed.sections[item];
+    return [
+      item,
+      section.status === 'FOUND'
+        ? section.paragraphs.map(({ id, text }) => ({ id, text }))
+        : [],
+    ] as const;
   });
-  $('p,div,tr,h1,h2,h3,h4,br,li').each((_, el) => {
-    $(el).append('\n');
-  });
-  const lines = $('body')
-    .text()
-    .replace(/\u00a0/g, ' ')
-    .split(/\n+/)
-    .map((x) => x.replace(/\s+/g, ' ').trim())
-    .filter(Boolean);
-  const headings: { index: number; item: string; title: string }[] = [];
-  lines.forEach((line, index) => {
-    const match = /^item\s+(\d{1,2}[a-c]?)\s*[.：:\-–]?\s*(.*)$/i.exec(line);
-    if (match && line.length < 240)
-      headings.push({
-        index,
-        item: `Item ${match[1].toUpperCase()}`,
-        title: match[2] || lines[index + 1] || '',
-      });
-  });
-  const selected: { item: Item; start: number; end: number; text: string[] }[] =
-    [];
-  for (const item of Object.keys(titles) as Item[]) {
-    const candidates = headings
-      .flatMap((h, i) => {
-        if (h.item !== item || !titles[item].test(h.title)) return [];
-        const end = headings[i + 1]?.index;
-        if (end === undefined) return [];
-        const text = lines.slice(h.index + 1, end);
-        const size = text.join(' ').length;
-        return size >= 1500 ? [{ item, start: h.index, end, text, size }] : [];
-      })
-      .sort((a, b) => b.size - a.size);
-    if (!candidates.length)
-      throw new Error(`${item} 提取失败：未找到可验证的完整章节边界`);
-    if (candidates[1] && candidates[1].size > candidates[0].size * 0.8)
-      throw new Error(`${item} 存在多个相似章节，无法可靠定位`);
-    selected.push(candidates[0]);
-  }
-  if (!(
-    selected[0].end <= selected[1].start && selected[1].end <= selected[2].start
-  ))
-    throw new Error('10-K 章节顺序异常，拒绝分析');
-  return Object.fromEntries(
-    selected.map((s) => [
-      s.item,
-      s.text.map((text, i) => ({ id: `${s.item}:p${i + 1}`, text })),
-    ]),
-  ) as Sections;
+  if (entries.every(([, paragraphs]) => !paragraphs.length))
+    throw new Error(
+      '10-K 提取失败：未找到可验证的完整章节；' +
+        parsed.diagnostics.map((d) => `${d.section}：${d.reason}`).join('；'),
+    );
+  return Object.fromEntries(entries) as Sections;
 }
 
 export interface FilingMetadata {
