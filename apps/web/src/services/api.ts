@@ -236,3 +236,10 @@ export function fetchMaterialEvents(cik: string, signal?: AbortSignal) {
     signal,
   );
 }
+
+export function fetchProxyStatement(cik: string, signal?: AbortSignal) {
+  return requestJson<import('@company-research/shared').ProxyStatement>(
+    `/api/companies/${encodeURIComponent(cik)}/proxy-statement`,
+    signal,
+  );
+}

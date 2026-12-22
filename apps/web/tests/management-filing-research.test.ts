@@ -11,27 +11,61 @@ import {
   Findings,
   Block,
   Status,
-} from '../src/pages/CompanyDetail/Management/components/FilingResearch.js';
+} from '../src/pages/CompanyDetail/components/FilingResearch.js';
 import { MaterialEvents } from '../src/pages/CompanyDetail/Management/MaterialEvents/index.js';
 import { ManagementAnalysis } from '../src/pages/CompanyDetail/Management/index.js';
 import {
   fetchAnnualResearch,
+  fetchProxyStatement,
   fetchQuarterlyResearch,
   fetchMaterialEvents,
 } from '../src/services/api.js';
 const render = (element: ReturnType<typeof createElement>) =>
   renderToStaticMarkup(element);
-test('Management retains all four secondary tabs and defaults to the complete capital allocation composition', () => {
+import { ProxyDisclosureTable } from '../src/pages/CompanyDetail/Management/CompensationAlignment/components/ProxyDisclosureTable.js';
+test('proxy renders text, spans and notes without HTML execution', () => {
+  const html = render(
+    createElement(ProxyDisclosureTable, {
+      table: {
+        years: [],
+        asOf: null,
+        title: 'Test',
+        introduction: 'USD',
+        warnings: [],
+        tableIndex: 2,
+        rows: [
+          [
+            {
+              header: true,
+              column: 0,
+              colSpan: 2,
+              rowSpan: 1,
+              parts: [
+                { text: '<script>alert(1)</script>' },
+                { text: '1', sup: true },
+              ],
+            },
+          ],
+        ],
+        notes: [{ label: '(1)', text: '2026', sourceBlock: 3 }],
+      },
+    }),
+  );
+  assert.match(html, /colSpan="2"/i);
+  assert.match(html, /&lt;script&gt;/);
+  assert.match(html, /<sup>1<\/sup>/);
+  assert.match(html, /2026/);
+});
+test('Management defaults to proxy disclosure and only exposes the three V2 tabs', () => {
   const html = render(
     createElement(ManagementAnalysis, { detail: { annual: [] } }),
   );
+  assert.doesNotMatch(html, /经营分析|风险分析|重大事项/);
   for (const s of [
+    '薪酬与利益一致性',
     '资本配置',
-    '经营分析',
-    '风险分析',
-    '重大事项',
-    'data-analysis-module="dividends"',
-    'data-analysis-module="financing"',
+    '诚信与公司治理',
+    '薪酬结构主要依靠固定工资',
   ])
     assert.ok(html.includes(s), s);
 });
@@ -162,16 +196,18 @@ test('all filing research clients use only GET cache endpoints', async () => {
     });
   };
   try {
+    await fetchProxyStatement('0001652044');
     await fetchAnnualResearch('0001652044');
     await fetchQuarterlyResearch('0001652044');
     await fetchMaterialEvents('0001652044');
     assert.deepEqual(
       requests.map((r) => r.method),
-      ['GET', 'GET', 'GET'],
+      ['GET', 'GET', 'GET', 'GET'],
     );
-    assert.ok(requests[0].url.endsWith('/annual-research'));
-    assert.ok(requests[1].url.endsWith('/quarterly-research'));
-    assert.ok(requests[2].url.endsWith('/material-events'));
+    assert.ok(requests[0].url.endsWith('/proxy-statement'));
+    assert.ok(requests[1].url.endsWith('/annual-research'));
+    assert.ok(requests[2].url.endsWith('/quarterly-research'));
+    assert.ok(requests[3].url.endsWith('/material-events'));
   } finally {
     globalThis.fetch = original;
   }
@@ -179,7 +215,7 @@ test('all filing research clients use only GET cache endpoints', async () => {
 
 test('live cache reads coalesce StrictMode replay and cancel on final unsubscribe, with company/revision isolation', async () => {
   const { acquireRead } =
-    await import('../src/pages/CompanyDetail/Management/hooks/read-request.js');
+    await import('../src/pages/CompanyDetail/hooks/read-request.js');
   const signals: AbortSignal[] = [];
   let calls = 0;
   const reader = async (_cik: string, signal: AbortSignal) => {

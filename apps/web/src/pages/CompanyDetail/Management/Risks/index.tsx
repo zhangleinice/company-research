@@ -6,7 +6,7 @@ import {
   LoadingState,
   SecLink,
   Status,
-} from '../components/FilingResearch.js';
+} from '../../components/FilingResearch.js';
 const disclosure = {
   disclosed: '已披露季度风险',
   noMaterialChanges: '明确无重大变化',
@@ -59,43 +59,8 @@ export function QuarterlyRiskContent({ risks }: { risks: QuarterlyRisks }) {
   );
 }
 export function Risks({ data }: { data: FilingResearch }) {
-  const a = data.annual.data,
-    r = a?.record;
   return (
     <Space orientation="vertical" size={16} className="full-width">
-      <Card title="年度风险">
-        <LoadingState {...data.annual} />
-        {a && <Status status={a.status} error={a.error} />}{' '}
-        {r && (
-          <>
-            <Typography.Paragraph>
-              报告期截至 {r.identity.reportDate} ·{' '}
-              <SecLink url={r.identity.sourceUrl} />
-            </Typography.Paragraph>
-            <Typography.Paragraph type="secondary">
-              仅覆盖已输入的年度章节，风险为潜在影响，不代表已发生。
-            </Typography.Paragraph>
-            <Block title="年度风险" block={r.blocks.risks}>
-              {r.blocks.risks.data?.groups.map((g, n) => (
-                <section key={n}>
-                  {g.findings.map((f, j) => (
-                    <div key={j}>
-                      <Tag>{f.riskType}</Tag>
-                      <Tag>{f.kind}</Tag>
-                      <Typography.Paragraph>{f.text}</Typography.Paragraph>
-                      {f.impact && (
-                        <Typography.Paragraph>
-                          潜在影响：{f.impact}
-                        </Typography.Paragraph>
-                      )}
-                    </div>
-                  ))}
-                </section>
-              ))}
-            </Block>
-          </>
-        )}
-      </Card>
       <Card title="季度风险更新">
         <LoadingState {...data.quarterly} />
         {data.quarterly.data?.coverage === 'INCOMPLETE' && (

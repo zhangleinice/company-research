@@ -2,100 +2,87 @@ import { test, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { ResearchReport } from '@company-research/shared';
+import { REPORT_SECTIONS } from '@company-research/shared';
 import {
   fetchResearchReport,
   saveResearchReport,
 } from '../src/services/api.js';
-import { ReportMarkdown } from '../src/pages/CompanyDetail/ResearchReport/components/ReportMarkdown.js';
+import { ReportCard } from '../src/pages/CompanyDetail/ResearchReport/index.js';
 import {
   initialReportState,
   reportReducer,
 } from '../src/pages/CompanyDetail/ResearchReport/hooks/useResearchReport.js';
 
 const cik = '0000000001';
-const saved: ResearchReport = {
-  id: 'report-one',
-  companyId: 'company-one',
-  content: 'original',
-  createdAt: '2026-11-28T00:00:00.000Z',
-  updatedAt: '2026-11-28T01:00:00.000Z',
-};
+const saved = { content: 'original', updatedAt: '2026-11-28T01:00:00.000Z' };
+const blank = { content: '', updatedAt: null };
 afterEach(() => mock.restoreAll());
-test('Markdown supports headings, tables, lists, quotes and fenced code without raw HTML execution', () => {
+test('all five empty cards show a blank editor; saved plain text is escaped', () => {
+  const empty = REPORT_SECTIONS.map((section) =>
+    renderToStaticMarkup(
+      createElement(ReportCard, { cik, section, initial: blank }),
+    ),
+  );
+  assert.equal(empty.length, 5);
+  for (const [i, label] of [
+    '商业模式',
+    '竞争优势',
+    '财务分析',
+    '管理层',
+    '估值',
+  ].entries()) {
+    assert.ok(empty[i].includes(label));
+    assert.match(empty[i], /<textarea/);
+    assert.match(empty[i], /保.*存/);
+    assert.doesNotMatch(empty[i], /取消|Markdown/);
+  }
   const html = renderToStaticMarkup(
-    createElement(ReportMarkdown, {
-      content:
-        '# Thesis\n\nParagraph **bold**\n\n- one\n- two\n\n> quote\n\n| A | B |\n| - | - |\n| 1 | 2 |\n\n```js\nconst a = 1;\n```\n\n<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n[unsafe](javascript:alert%281%29)',
+    createElement(ReportCard, {
+      cik,
+      section: 'valuation',
+      initial: {
+        ...saved,
+        content: '# Hello\n\n**idea** <script>bad()</script>',
+      },
     }),
   );
-  for (const element of [
-    '<h1>',
-    '<p>',
-    '<ul>',
-    '<blockquote>',
-    '<table>',
-    '<pre>',
-    '<code',
-  ])
-    assert.ok(html.includes(element));
-  assert.doesNotMatch(html, /<script|<img|onerror|href="javascript:/);
+  assert.ok(html.includes('# Hello\n\n**idea** &lt;script&gt;'));
+  assert.doesNotMatch(html, /<textarea|<script>/);
+  assert.match(html, /编.*辑/);
 });
-test('draft, cancel, failure and empty saves keep saved and unsaved content separate', () => {
-  let state = reportReducer(initialReportState(cik), {
-    cik,
-    type: 'loaded',
-    report: saved,
-  });
-  assert.equal(state.editing, false);
-  state = reportReducer(state, { cik, type: 'edit' });
-  state = reportReducer(state, { cik, type: 'change', content: 'unsaved' });
-  state = reportReducer(state, { cik, type: 'saving' });
-  const duringSave = reportReducer(state, {
-    cik,
+test('separate editors preserve other drafts, failed saves allow retry and cancellation restores the saved entry', () => {
+  let a = reportReducer(initialReportState(saved), { type: 'edit' });
+  const b = reportReducer(initialReportState(blank), {
     type: 'change',
-    content: 'late edit',
+    content: 'second',
   });
-  assert.equal(duringSave.draft, 'unsaved');
-  state = reportReducer(state, { cik, type: 'failed', message: 'offline' });
-  assert.equal(state.draft, 'unsaved');
-  assert.equal(state.editing, true);
-  assert.equal(state.saving, false);
-  assert.equal(state.report?.content, 'original');
-  state = reportReducer(state, { cik, type: 'cancel' });
-  assert.equal(state.draft, 'original');
-  assert.equal(state.editing, false);
-  state = reportReducer(state, { cik, type: 'edit' });
-  state = reportReducer(state, { cik, type: 'change', content: '' });
-  state = reportReducer(state, {
-    cik,
+  a = reportReducer(a, { type: 'change', content: 'first' });
+  a = reportReducer(a, { type: 'saving' });
+  assert.equal(reportReducer(a, { type: 'cancel' }), a);
+  assert.equal(reportReducer(a, { type: 'change', content: 'late' }), a);
+  a = reportReducer(a, { type: 'failed', message: 'offline' });
+  assert.equal(a.draft, 'first');
+  assert.equal(a.error, 'offline');
+  assert.equal(a.saving, false);
+  assert.equal(a.editing, true);
+  assert.deepEqual(
+    reportReducer(a, { type: 'cancel' }),
+    initialReportState(saved),
+  );
+  const cleared = reportReducer(a, {
     type: 'saved',
-    report: { ...saved, content: '' },
+    entry: { ...saved, content: '' },
   });
-  assert.equal(state.editing, false);
-  assert.equal(state.report?.content, '');
-  assert.ok(state.report?.updatedAt);
-});
-test('new reports have no template and another company’s late response cannot overwrite the editor', () => {
-  const initial = initialReportState(cik);
-  assert.equal(initial.draft, '');
-  assert.equal(initial.report, null);
-  const state = reportReducer(initial, { cik, type: 'loaded', report: null });
-  assert.equal(state.loading, false);
+  assert.equal(cleared.editing, true);
+  assert.equal(cleared.draft, '');
+  assert.equal(b.draft, 'second');
+  assert.equal(b.saved.content, '');
   assert.equal(
-    reportReducer(state, { cik: '0000000002', type: 'saved', report: saved }),
-    state,
-  );
-  assert.equal(
-    reportReducer(state, {
-      cik: '0000000002',
-      type: 'failed',
-      message: 'late failure',
-    }),
-    state,
+    reportReducer(b, { type: 'saved', entry: saved }).editing,
+    false,
   );
 });
-test('GET and PUT use CIK-scoped report routes; empty Markdown is sent unchanged', async () => {
+test('GET and PUT use CIK-scoped report routes; empty text is sent unchanged', async () => {
   const calls: Array<{ url: string; options?: RequestInit }> = [];
   mock.method(
     globalThis,
@@ -109,7 +96,11 @@ test('GET and PUT use CIK-scoped report routes; empty Markdown is sent unchanged
   );
   await fetchResearchReport(cik);
   const controller = new AbortController();
-  await saveResearchReport(cik, { content: '' }, controller.signal);
+  await saveResearchReport(
+    cik,
+    { section: 'management', content: '' },
+    controller.signal,
+  );
   assert.deepEqual(
     calls.map((x) => x.url),
     [
@@ -118,7 +109,7 @@ test('GET and PUT use CIK-scoped report routes; empty Markdown is sent unchanged
     ],
   );
   assert.equal(calls[1].options?.method, 'PUT');
-  assert.equal(calls[1].options?.body, '{"content":""}');
+  assert.equal(calls[1].options?.body, '{"section":"management","content":""}');
   assert.equal(calls[1].options?.signal, controller.signal);
 });
 test('save request errors propagate without inventing a saved report', async () => {
@@ -131,7 +122,7 @@ test('save request errors propagate without inventing a saved report', async () 
       }),
   );
   await assert.rejects(
-    saveResearchReport(cik, { content: 'keep my draft' }),
+    saveResearchReport(cik, { section: 'valuation', content: 'keep my draft' }),
     /database unavailable/,
   );
 });

@@ -1,3 +1,4 @@
+import { validateProxy } from './proxy-identity';
 import { validateCurrentReportHeader } from './current-report-parser';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -86,7 +87,7 @@ export class SecFilingsService {
     if (!/^\d{10}$/.test(cik) || /^0+$/.test(cik))
       throw Error('需要有效10位CIK');
   }
-  private async atomic(path: string, data: string | Buffer) {
+  async atomic(path: string, data: string | Buffer) {
     await mkdir(dirname(path), { recursive: true });
     const temp = `${path}.${randomUUID()}.tmp`;
     try {
@@ -95,6 +96,10 @@ export class SecFilingsService {
     } finally {
       await unlink(temp).catch(() => undefined);
     }
+  }
+  proxyIndex(cik: string) {
+    this.cik(cik);
+    return join(this.root, cik, 'proxy-statement.json');
   }
   async submissions(cik: string, refresh = false): Promise<unknown> {
     this.cik(cik);
@@ -257,7 +262,7 @@ export class SecFilingsService {
       return null;
     }
   }
-  private folder(f: SecFilingReference) {
+  folder(f: SecFilingReference) {
     validateFilingReference(f);
     return join(this.root, f.cik, f.accessionNumber, f.primaryDocument);
   }
@@ -320,7 +325,8 @@ export class SecFilingsService {
           if (cached) return cached;
         }
         const html = await this.client.getText(f.sourceUrl);
-        if (f.formType !== '8-K')
+        if (f.formType === 'DEF 14A') validateProxy(html, f.cik);
+        else if (f.formType !== '8-K')
           validateFilingIdentity(
             html,
             { ...f, reportDate: f.reportDate!, filingType: f.formType },
@@ -444,7 +450,7 @@ export class SecFilingsService {
   }
   /** Parsed text uses the existing AiFiling table. Old three-Item JSON is not relabeled. */
   async parsedFiling(f: SecFilingReference): Promise<AiFiling> {
-    if (f.formType === '8-K')
+    if (f.formType === '8-K' || f.formType === 'DEF 14A')
       throw Error('此入口仅解析10-K／10-Q；8-K请使用CurrentReportsService');
     const doc = await this.document(f);
     return this.shared(

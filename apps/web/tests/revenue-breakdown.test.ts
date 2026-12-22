@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import {
   formatRevenueMillions,
   RevenueTables,
-} from '../src/pages/CompanyDetail/EnterpriseQuality/Growth/components/RevenueBreakdown.js';
+} from '../src/pages/CompanyDetail/FinancialAnalysis/Growth/components/RevenueBreakdown.js';
 import {
   FINANCIAL_METRICS,
   type FinancialPeriod,

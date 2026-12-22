@@ -1,3 +1,4 @@
+import { ProxyService } from '../proxy-statement/proxy.service';
 import { IncrementalResearchService } from './incremental-research.service';
 import {
   Injectable,
@@ -27,6 +28,7 @@ export class CompanyUpdateService implements OnModuleInit, OnModuleDestroy {
     private readonly db: PrismaService,
     private readonly companies: CompanyService,
     @Optional() private readonly incremental?: IncrementalResearchService,
+    @Optional() private readonly proxy?: ProxyService,
   ) {}
   onModuleInit() {
     this.timer = setInterval(
@@ -213,6 +215,12 @@ export class CompanyUpdateService implements OnModuleInit, OnModuleDestroy {
             );
           if (detail.financialStatus !== 'READY')
             throw new Error('财务数据仍在其他任务中获取，请稍后重试');
+        });
+      if (progress.mode === 'FULL' && this.proxy)
+        await stage('proxy', async () => {
+          const outcome = await this.proxy!.update(cik, save);
+          if (!['READY', 'NOT_APPLICABLE'].includes(outcome.status))
+            throw Error(outcome.reason ?? '代理声明未完整更新');
         });
       const jobs = await stage('filing', async () => {
         if (!this.incremental)

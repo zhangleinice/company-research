@@ -136,7 +136,7 @@ export const METRICS = {
   roa: metric(
     'roa',
     'ROA',
-    '年度资产收益率 = 年度净利润 ÷ 期初与期末总资产的平均值 × 100%；总资产优先匹配同申报的合并净利润，缺少可靠余额时不计算。',
+    '年度资产收益率 = 年度净利润 ÷ 期初与期末总资产的平均值 × 100%；优先使用合并净利润，无法取得时使用归母净利润作为参考。缺少可靠余额时不计算。',
     'percent',
   ),
   operatingCashFlow: metric(
@@ -309,4 +309,17 @@ export function formatAnalysisValue(
       : unit === 'ratio'
         ? `${text} 倍`
         : text;
+}
+
+export function completeYears(detail: Pick<CompanyDetail, 'annual'>) {
+  const annual = detail.annual.filter((row) => {
+    const days =
+      (Date.parse(row.periodEnd) - Date.parse(row.periodStart)) / 86400000 + 1;
+    return row.fiscalQuarter === null && days >= 330 && days <= 400;
+  });
+  const unique = annual.filter(
+    (row) =>
+      annual.filter((other) => other.periodEnd === row.periodEnd).length === 1,
+  );
+  return analysisPeriods({ annual: unique, quarterly: [] }, 'annual');
 }

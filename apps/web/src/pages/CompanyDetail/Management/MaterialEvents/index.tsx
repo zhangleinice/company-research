@@ -1,6 +1,6 @@
 import { Card, Collapse, Empty, Space, Tag, Typography } from 'antd';
 import type { FilingResearch } from '../hooks/useFilingResearch.js';
-import { LoadingState, SecLink, Status } from '../components/FilingResearch.js';
+import { LoadingState, SecLink, Status } from '../../components/FilingResearch.js';
 const types: Record<string, string> = {
   acquisition: '收购',
   financing: '融资',

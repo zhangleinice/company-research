@@ -68,6 +68,27 @@ export function normalizeFinancialHealth(
     const chosen = candidates[0];
     if (!chosen) return current;
     const { selected, result } = chosen;
+    const primary = current.sources.balanceSheetInputs as BalanceSheetInputs;
+    // A note cannot replace a verified inclusive snapshot or silently
+    // supersede a different complete carrying amount.
+    if (primary.financingDebt.value !== null) {
+      const conflicting = candidates.filter(
+        ({ selected: d }) =>
+          d.financingDebt !== null &&
+          d.financingDebt !== primary.financingDebt.value,
+      );
+      if (conflicting.length) {
+        primary.financingDebt = missingInput(
+          '申报债务合计与附注含租赁金额冲突',
+          [
+            ...primary.financingDebt.items,
+            ...conflicting.flatMap((x) => x.selected.evidence),
+          ],
+        );
+        primary.financeLeasesIncludedInDebt = null;
+      }
+      return current;
+    }
     if (selected.plainDebt !== null) {
       result.totalDebt = selected.plainDebt;
       result.shortTermDebt = selected.currentPlainDebt;

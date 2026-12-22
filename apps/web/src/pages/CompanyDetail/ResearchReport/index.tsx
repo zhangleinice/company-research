@@ -1,86 +1,124 @@
+import { Alert, Button, Card, Input, Space, Spin, Typography } from 'antd';
+import { useState } from 'react';
 import {
-  Alert,
-  Button,
-  Card,
-  Empty,
-  Input,
-  Space,
-  Spin,
-  Typography,
-} from 'antd';
-import { ReportMarkdown } from './components/ReportMarkdown.js';
-import { useResearchReport } from './hooks/useResearchReport.js';
+  REPORT_SECTIONS,
+  type ReportEntry,
+  type ReportSection,
+} from '@company-research/shared';
+import { fetchResearchReport } from '../../../services/api.js';
+import { useRead } from '../hooks/useAnnualResearch.js';
+import { useReportSection } from './hooks/useResearchReport.js';
+
+const titles: Record<ReportSection, string> = {
+  businessModel: '商业模式',
+  competitiveAdvantage: '竞争优势',
+  financialAnalysis: '财务分析',
+  management: '管理层',
+  valuation: '估值',
+};
+const blank: ReportEntry = { content: '', updatedAt: null };
 
 export function ResearchReport({ cik }: { cik: string }) {
-  return <ResearchReportSession key={cik} cik={cik} />;
+  const [attempt, retry] = useState(0);
+  const { loading, data, error } = useRead(cik, attempt, fetchResearchReport);
+  if (loading) return <Spin />;
+  if (error || data?.cik !== cik || (data.report && !data.report.sections))
+    return (
+      <Alert
+        type="error"
+        title="研究报告读取失败"
+        description={error || '报告所属公司或格式不匹配'}
+        action={<Button onClick={() => retry((n) => n + 1)}>重试</Button>}
+      />
+    );
+  const report = data.report;
+  return (
+    <Space orientation="vertical" size={16} className="full-width">
+      {REPORT_SECTIONS.map((section) => (
+        <ReportCard
+          key={cik + section}
+          cik={cik}
+          section={section}
+          initial={report?.sections[section] ?? blank}
+        />
+      ))}
+      {report?.content && (
+        <details>
+          <summary style={{ cursor: 'pointer' }}>
+            查看 V1 研究报告原文（只读）
+          </summary>
+          <div className="research-report-text">{report.content}</div>
+        </details>
+      )}
+    </Space>
+  );
 }
 
-function ResearchReportSession({ cik }: { cik: string }) {
-  const { state, edit, change, cancel, save, retry } = useResearchReport(cik);
+export function ReportCard({
+  cik,
+  section,
+  initial,
+}: {
+  cik: string;
+  section: ReportSection;
+  initial: ReportEntry;
+}) {
+  const { state, dispatch, save } = useReportSection(cik, section, initial);
+  const { saved, editing, saving, error, draft } = state;
+  const title = titles[section];
   return (
     <Card
-      title="研究报告"
+      title={title}
       extra={
-        !state.loading &&
-        !state.editing &&
-        !state.error && <Button onClick={edit}>编辑</Button>
+        !editing && (
+          <Button onClick={() => dispatch({ type: 'edit' })}>编辑</Button>
+        )
       }
     >
-      <Space orientation="vertical" size={16} className="full-width">
-        {state.report && (
-          <Typography.Text type="secondary">
-            最后修改：{new Date(state.report.updatedAt).toLocaleString('zh-CN')}
-          </Typography.Text>
-        )}
-        {state.error && (
-          <Alert
-            type="error"
-            title={
-              state.editing ? '保存失败，编辑内容已保留' : '研究报告读取失败'
-            }
-            description={state.error}
-            action={!state.editing && <Button onClick={retry}>重试</Button>}
-          />
-        )}
-        {state.loading ? (
-          <Spin />
-        ) : state.editing ? (
+      <Space orientation="vertical" size={12} className="full-width">
+        {editing ? (
           <>
             <Input.TextArea
-              aria-label="研究报告Markdown正文"
-              value={state.draft}
-              onChange={(event) => change(event.target.value)}
-              autoSize={{ minRows: 16 }}
-              disabled={state.saving}
-              placeholder="使用Markdown自由记录你的企业研究与投资判断"
+              aria-label={title}
+              value={draft}
+              onChange={(e) =>
+                dispatch({ type: 'change', content: e.target.value })
+              }
+              disabled={saving}
+              autoSize={{ minRows: 4 }}
             />
+            {error && (
+              <Alert
+                type="error"
+                title="保存失败，编辑内容已保留"
+                description={error}
+              />
+            )}
             <Space>
               <Button
                 type="primary"
                 onClick={() => void save()}
-                loading={state.saving}
+                loading={saving}
               >
                 保存
               </Button>
-              <Button onClick={cancel} disabled={state.saving}>
-                取消
-              </Button>
+              {saved.content && (
+                <Button
+                  disabled={saving}
+                  onClick={() => dispatch({ type: 'cancel' })}
+                >
+                  取消
+                </Button>
+              )}
             </Space>
           </>
         ) : (
-          !state.error &&
-          (state.report?.content.trim() ? (
-            <ReportMarkdown content={state.report.content} />
-          ) : (
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={state.report ? '报告内容为空' : '尚未创建研究报告'}
-            >
-              <Button type="primary" onClick={edit}>
-                编写报告
-              </Button>
-            </Empty>
-          ))
+          <div className="research-report-text">{saved.content}</div>
+        )}
+        {saved.updatedAt && (
+          <Typography.Text type="secondary">
+            最后修改：{new Date(saved.updatedAt).toLocaleString('zh-CN')}
+          </Typography.Text>
         )}
       </Space>
     </Card>

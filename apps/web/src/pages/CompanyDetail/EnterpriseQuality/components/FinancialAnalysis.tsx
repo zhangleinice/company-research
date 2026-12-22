@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Card, Empty, Space, Typography } from 'antd';
 import type { CompanyDetail, FinancialMode } from '@company-research/shared';
-import type { QualityResource } from '../hooks/useEnterpriseQuality.js';
+import type { QualityResource } from '../../hooks/useEnterpriseQuality.js';
 import {
   ANALYSIS_MODULES,
   analysisPeriods,
@@ -9,7 +9,7 @@ import {
 import { GrowthSection } from '../Growth/index.js';
 import { ProfitabilitySection } from '../Profitability/index.js';
 import { CashFlowSection } from '../CashFlow/index.js';
-import { FinancialHealthSection } from '../FinancialHealth/index.js';
+import { FinancialHealthSection } from '../../FinancialAnalysis/FinancialHealth/index.js';
 import { ShareholderReturnsSection } from './ShareholderReturnsSection.js';
 export function FinancialAnalysis({
   detail,

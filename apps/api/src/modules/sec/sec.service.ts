@@ -5,7 +5,11 @@ import {
 } from '../financials/capital-flow-cache';
 import { CAPITAL_OVERVIEW_POLICY } from '@company-research/shared';
 import { SecFilingsService } from './sec-filings.service';
-import { referenceFromSource, discoverFilings } from './filing-identity';
+import {
+  referenceFromSource,
+  discoverFilings,
+  filingReferences,
+} from './filing-identity';
 import { extractDepreciationDisclosures } from '../financials/depreciation-disclosure';
 import type { DepreciationDisclosure } from '../financials/depreciation-amortization';
 import {
@@ -212,6 +216,93 @@ export class SecService {
           : text(submissions.sic),
       industry: text(submissions.sicDescription),
     };
+  }
+
+  /** Only missing annual ROIC dates and their comparative columns. */
+  async historicalDebt(
+    cik: string,
+    submissions: unknown,
+    ends: Set<string>,
+    diagnostics: string[],
+  ) {
+    const docs: DebtDisclosure[] = [];
+    if (
+      !this.filings ||
+      !object(submissions) ||
+      normalizeCik(submissions.cik) !== cik ||
+      !object(submissions.filings) ||
+      !ends.size
+    )
+      return docs;
+    const { recent, files } = submissions.filings;
+    const earliest = [...ends].sort()[0];
+    const seen = new Set<string>();
+    const visit = async (index: unknown) => {
+      if (
+        !object(index) ||
+        !Array.isArray(index.form) ||
+        !Array.isArray(index.isInlineXBRL) ||
+        !Array.isArray(index.accessionNumber)
+      )
+        return;
+      const inline = new Set(
+        index.accessionNumber.filter(
+          (_, i) => Number((index.isInlineXBRL as unknown[])[i]) === 1,
+        ),
+      );
+      for (const f of filingReferences({ cik, filings: { recent: index } }, cik)
+        .filings) {
+        if (
+          f.formType !== '10-K' ||
+          !f.reportDate ||
+          !inline.has(f.accessionNumber) ||
+          seen.has(f.accessionNumber) ||
+          !ends.has(f.reportDate)
+        )
+          continue;
+        seen.add(f.accessionNumber);
+        try {
+          const { html } = await this.filings!.document(f);
+          const parsed = extractDebtDisclosures(html, {
+            ...f,
+            reportDate: f.reportDate,
+            filingType: '10-K',
+          });
+          docs.push(...parsed);
+          if (!parsed.length)
+            diagnostics.push(f.accessionNumber + ': 历史债务报表未勾稽');
+        } catch {
+          diagnostics.push(f.accessionNumber + ': 历史债务原文或身份核对失败');
+        }
+      }
+    };
+    await visit(recent);
+    for (const page of Array.isArray(files) ? files : []) {
+      if (
+        !object(page) ||
+        typeof page.name !== 'string' ||
+        !new RegExp('^CIK' + cik + '-submissions-[0-9]+[.]json$').test(
+          page.name,
+        ) ||
+        typeof page.filingTo !== 'string' ||
+        page.filingTo < earliest
+      )
+        continue;
+      try {
+        const index = await this.client.getJson(
+          'https://data.sec.gov/submissions/' + page.name,
+        );
+        if (
+          !object(index) ||
+          (index.cik !== undefined && normalizeCik(index.cik) !== cik)
+        )
+          throw Error();
+        await visit(index);
+      } catch {
+        diagnostics.push(page.name + ': 历史申报索引不可用');
+      }
+    }
+    return docs;
   }
 
   /** Bounded single-company filings for debt and D&A; never used by directory/list reads. */

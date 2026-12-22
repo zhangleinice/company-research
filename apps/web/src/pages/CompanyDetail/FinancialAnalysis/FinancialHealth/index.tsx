@@ -1,8 +1,8 @@
 import { Col, Row } from 'antd';
-import { MetricCards } from '../components/Metrics.js';
+import { MetricCards } from '../../components/financial/Metrics.js';
 import { METRICS } from '../../utils/financial-analysis.js';
 
-import type { QualitySectionProps } from '../types.js';
+import type { QualitySectionProps } from '../../EnterpriseQuality/types.js';
 import { FinancialHealthChart } from './components/FinancialHealthChart.js';
 import { FinancialRatioChart } from './components/FinancialRatioChart.js';
 export function FinancialHealthSection({

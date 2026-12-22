@@ -1,3 +1,7 @@
+import {
+  ProxyController,
+  ProxyService,
+} from '../proxy-statement/proxy.service';
 import { IncrementalResearchService } from './incremental-research.service';
 import { MaterialEventsController } from './material-events.controller';
 import { MaterialEventsService } from './material-events.service';
@@ -69,6 +73,7 @@ export class CompanyUpdateController {
 @Module({
   imports: [SecModule, PrismaModule, CompanyModule, RevenueModule],
   controllers: [
+    ProxyController,
     AiResearchController,
     CompanyUpdateController,
     AnnualResearchController,
@@ -76,6 +81,7 @@ export class CompanyUpdateController {
     MaterialEventsController,
   ],
   providers: [
+    ProxyService,
     AiResearchService,
     SummaryModel,
     CompanyUpdateService,

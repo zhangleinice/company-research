@@ -280,6 +280,16 @@ model ResearchReport {
   companyId String @unique
   company Company @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   content String @db.Text
+  businessModel String @default("") @db.Text
+  businessModelUpdatedAt DateTime?
+  competitiveAdvantage String @default("") @db.Text
+  competitiveAdvantageUpdatedAt DateTime?
+  financialAnalysis String @default("") @db.Text
+  financialAnalysisUpdatedAt DateTime?
+  management String @default("") @db.Text
+  managementUpdatedAt DateTime?
+  valuation String @default("") @db.Text
+  valuationUpdatedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@map("research_reports")

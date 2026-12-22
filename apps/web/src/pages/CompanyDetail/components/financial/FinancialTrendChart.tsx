@@ -15,12 +15,14 @@ export interface TrendSeries {
   key:
     | FinancialMetric
     | 'roic'
+    | 'cashAndShortTermSecurities'
     | 'cashConversionRatio'
     | 'interestCoverage'
     | 'capexToRevenue'
     | 'daToRevenue';
   label: string;
   color: string;
+  pointNote?: (row: FinancialPeriod) => string;
 }
 /** Reuses the original SVG chart approach; no plotting library or client-side metric calculations. */
 export function FinancialTrendChart({
@@ -37,6 +39,7 @@ export function FinancialTrendChart({
   additionalValues,
   includeFiscalYear = false,
   moneyMaximumFractionDigits = 6,
+  bars = false,
 }: {
   rows: FinancialPeriod[];
   mode: FinancialMode;
@@ -54,6 +57,7 @@ export function FinancialTrendChart({
   >;
   includeFiscalYear?: boolean;
   moneyMaximumFractionDigits?: number;
+  bars?: boolean;
 }) {
   const id = useId();
   const points = [...rows].sort((a, b) =>
@@ -102,13 +106,15 @@ export function FinancialTrendChart({
     span = max - min || 1;
   const firstDate = Date.parse(points[0].periodEnd);
   const lastDate = Date.parse(points[points.length - 1].periodEnd);
+  const barWidth = bars ? Math.min(36, (width - 90) / (points.length * 2)) : 0;
   const x = (index: number) =>
     70 +
+    barWidth / 2 +
     (lastDate === firstDate
-      ? (width - 90) / 2
+      ? (width - 90 - barWidth) / 2
       : ((Date.parse(points[index].periodEnd) - firstDate) /
           (lastDate - firstDate)) *
-        (width - 90));
+        (width - 90 - barWidth));
   const y = (value: number) => 190 - ((value - min) / span) * 150;
   const label = (row: FinancialPeriod) =>
     mode === 'annual'
@@ -178,6 +184,9 @@ export function FinancialTrendChart({
               </g>
             ),
           )}
+        {bars && hasData && (
+          <line x1="70" x2={width - 20} y1={y(0)} y2={y(0)} stroke="#98a6b9" />
+        )}
         {retainEmptyPeriods &&
           points.map((row, index) => (
             <g key={row.periodEnd} data-period-end={row.periodEnd}>
@@ -212,6 +221,35 @@ export function FinancialTrendChart({
               const value = valueFor(row, item.key);
               const previous = valueFor(points[index - 1], item.key);
               if (value === null) return null;
+              const tooltip = (
+                <title>{`${includeFiscalYear ? `FY ${label(row)} · ` : ''}${periodKind === 'instant' ? `截至 ${row.periodEnd}` : `${row.periodStart} 至 ${row.periodEnd}`} · ${item.label}: ${unit === 'money' ? new Intl.NumberFormat('zh-CN', { maximumFractionDigits: moneyMaximumFractionDigits }).format(value / moneyDivisor) : formatAnalysisValue(value, unit)}${unit === 'money' ? ` ${moneyUnit}（${value.toLocaleString('en-US')} USD）` : unit === 'shares' ? ' 百万股' : ''}${item.pointNote?.(row) ?? ''}`}</title>
+              );
+              if (bars) {
+                if (value === 0)
+                  return (
+                    <circle
+                      key={row.periodEnd}
+                      cx={x(index)}
+                      cy={y(0)}
+                      r="3"
+                      fill={item.color}
+                    >
+                      {tooltip}
+                    </circle>
+                  );
+                return (
+                  <rect
+                    key={row.periodEnd}
+                    x={x(index) - barWidth / 2}
+                    y={Math.min(y(value), y(0))}
+                    width={barWidth}
+                    height={Math.abs(y(value) - y(0))}
+                    fill={item.color}
+                  >
+                    {tooltip}
+                  </rect>
+                );
+              }
               return (
                 <g key={row.periodEnd}>
                   {index > 0 &&
@@ -230,7 +268,7 @@ export function FinancialTrendChart({
                       />
                     )}
                   <circle cx={x(index)} cy={y(value)} r="3.5" fill={item.color}>
-                    <title>{`${includeFiscalYear ? `FY ${label(row)} · ` : ''}${periodKind === 'instant' ? `截至 ${row.periodEnd}` : `${row.periodStart} 至 ${row.periodEnd}`} · ${item.label}: ${unit === 'money' ? new Intl.NumberFormat('zh-CN', { maximumFractionDigits: moneyMaximumFractionDigits }).format(value / moneyDivisor) : formatAnalysisValue(value, unit)}${unit === 'money' ? ` ${moneyUnit}（${value.toLocaleString('en-US')} USD）` : unit === 'shares' ? ' 百万股' : ''}`}</title>
+                    {tooltip}
                   </circle>
                 </g>
               );

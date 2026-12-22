@@ -1,3 +1,4 @@
+import { annualRoaScope } from '../src/modules/financials/roa-scope';
 import { normalizeCompanyFacts } from '../src/modules/financials/normalize-company-facts';
 
 function observation(
@@ -679,4 +680,68 @@ describe('cash flow: audited definitions, independent quarters and missing input
       });
     },
   );
+});
+
+describe('ROA income priority is isolated from other metrics', () => {
+  const start = '2024-10-01',
+    end = '2025-09-30';
+  const value = (amount: number, extra = {}) =>
+    observation(amount, start, end, extra);
+  const tag = (...USD: unknown[]) => ({ units: { USD } });
+  const run = (extra: Record<string, unknown> = {}) =>
+    normalizeCompanyFacts({
+      facts: {
+        'us-gaap': {
+          Revenues: tag(value(100)),
+          NetIncomeLoss: tag(value(12)),
+          Assets: tag(
+            observation(80, undefined, '2024-09-30'),
+            observation(120, undefined, end),
+          ),
+          StockholdersEquity: tag(
+            observation(50, undefined, '2024-09-30'),
+            observation(70, undefined, end),
+          ),
+          ...extra,
+        },
+      },
+    }).annual[0];
+  const nci = 'NetIncomeLossAttributableToNoncontrollingInterest';
+  it.each([
+    ['P1', { ProfitLoss: tag(value(15)), [nci]: tag(value(3)) }, 15],
+    ['P2', { [nci]: tag(value(3)) }, 15],
+    ['P2', { [nci]: tag(value(-2)) }, 10],
+    ['P2', { [nci]: tag(value(0)) }, 12],
+    ['P2', { [nci]: tag(value(-14)) }, -2],
+    ['P3', {}, 12],
+    ['P3', { [nci]: tag(value(3, { start: '2025-01-01' })) }, 12],
+    ['P3', { [nci]: tag(value(3, { accn: 'other' })) }, 12],
+    ['P3', { [nci]: tag(value(3, { filed: '2025-11-04' })) }, 12],
+    ['P3', { [nci]: tag(value(3, { dimensions: { region: 'US' } })) }, 12],
+    ['P3', { [nci]: { units: { EUR: [value(3)] } } }, 12],
+  ] as const)(
+    '%s selects annual income without changing ROE and margin (%j)',
+    (priority, extra, expected) => {
+      const row = run(extra);
+      expect(row.roa).toBeCloseTo(expected);
+      expect(row.sources.roa).toMatchObject({ priority });
+      expect(row.netIncome).toBe(12);
+      expect(row.netMargin).toBe(12);
+      expect(row.roe).toBe(20);
+      expect(annualRoaScope(row, row.sources)).toBe(
+        priority === 'P3' ? 'parent_reference' : 'matched',
+      );
+    },
+  );
+  it('supports standalone consolidated income and rejects missing or conflicting required facts', () => {
+    expect(run({ NetIncomeLoss: tag(), ProfitLoss: tag(value(15)) }).roa).toBe(
+      15,
+    );
+    expect(run({ NetIncomeLoss: tag() }).roa).toBeNull();
+    expect(
+      run({ Assets: tag(observation(120, undefined, end)) }).roa,
+    ).toBeNull();
+    expect(run({ [nci]: tag(value(5), value(6)) }).roa).toBeNull();
+    expect(run({ ProfitLoss: tag(value(9), value(10)) }).roa).toBeNull();
+  });
 });

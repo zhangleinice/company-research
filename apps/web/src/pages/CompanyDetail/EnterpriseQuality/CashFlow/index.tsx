@@ -1,5 +1,5 @@
 import { Col, Row } from 'antd';
-import { MetricCards } from '../components/Metrics.js';
+import { MetricCards } from '../../components/financial/Metrics.js';
 import { METRICS } from '../../utils/financial-analysis.js';
 
 import type { QualitySectionProps } from '../types.js';

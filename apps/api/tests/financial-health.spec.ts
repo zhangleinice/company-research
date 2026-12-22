@@ -177,3 +177,39 @@ describe('financial health period-end snapshots', () => {
     expect(normalizeFinancialHealth(read, '2025-12-31').totalDebt).toBeNull();
   });
 });
+
+it('requires a matching cash aggregate or complete current asset breakdown for legacy securities', () => {
+  const { values, add, read } = fixture();
+  delete values.MarketableSecuritiesCurrent;
+  add('AvailableForSaleSecuritiesCurrent', 96135);
+  const result = () =>
+    (
+      normalizeFinancialHealth(read, '2025-12-31').sources
+        .balanceSheetInputs as import('@company-research/shared').BalanceSheetInputs
+    ).currentFinancialInvestments;
+  expect(result().value).toBe(96135);
+  values.CashCashEquivalentsAndShortTermInvestments[0].fact.val++;
+  expect(result().value).toBeNull();
+  delete values.CashCashEquivalentsAndShortTermInvestments;
+  expect(result().value).toBeNull();
+  add('AccountsReceivableNetCurrent', 60000);
+  add('NontradeReceivablesCurrent', 10000);
+  add('InventoryNet', 5000);
+  add('OtherAssetsCurrent', 4195);
+  expect(result().value).toBe(96135);
+  values.OtherAssetsCurrent[0].fact.val++;
+  expect(result().value).toBeNull();
+});
+
+it('does not let a third debt total mask disagreement between lease-inclusive paths', () => {
+  const { add, read } = fixture();
+  add('FinanceLeaseLiability', 100);
+  add('FinanceLeaseLiabilityCurrent', 10);
+  add('FinanceLeaseLiabilityNoncurrent', 90);
+  add('LongTermDebtAndCapitalLeaseObligationsCurrent', 2006);
+  add('LongTermDebtAndCapitalLeaseObligations', 46638);
+  add('DebtCurrent', 2006);
+  const c = normalizeFinancialHealth(read, '2025-12-31').sources
+    .balanceSheetInputs as import('@company-research/shared').BalanceSheetInputs;
+  expect(c.financingDebt.value).toBeNull();
+});

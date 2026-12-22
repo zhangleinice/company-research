@@ -1,3 +1,4 @@
+import { FinancialTrendChart } from '../src/pages/CompanyDetail/components/financial/FinancialTrendChart.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
@@ -9,7 +10,7 @@ import {
 import {
   FinancialRatioChart,
   financialRatioSeries,
-} from '../src/pages/CompanyDetail/EnterpriseQuality/FinancialHealth/components/FinancialRatioChart.js';
+} from '../src/pages/CompanyDetail/FinancialAnalysis/FinancialHealth/components/FinancialRatioChart.js';
 import { FinancialAnalysis } from '../src/pages/CompanyDetail/EnterpriseQuality/components/FinancialAnalysis.js';
 import { formatAnalysisValue } from '../src/pages/CompanyDetail/utils/financial-analysis.js';
 const row = (
@@ -75,10 +76,21 @@ test('ratio chart filters independently, preserves ten periods and disconnected 
     createElement(FinancialRatioChart, { rows, mode: 'annual' }),
   );
   assert.equal((html.match(/data-period-end=/g) ?? []).length, 10);
-  assert.equal((html.match(/<circle[^>]*fill="#d89614"/g) ?? []).length, 2);
-  assert.equal((html.match(/<line[^>]*stroke="#d89614"/g) ?? []).length, 0);
-  assert.match(html, /Interest Coverage: -3.00x/);
-  assert.match(html, /200.00x/);
+  assert.doesNotMatch(html, /全部对比|200.00x/);
+  const interest = render(
+    createElement(FinancialTrendChart, {
+      rows,
+      mode: 'annual',
+      series: financialRatioSeries('interestCoverage'),
+      unit: 'multiple',
+      title: 'Interest Coverage',
+      retainEmptyPeriods: true,
+    }),
+  );
+  assert.equal((interest.match(/<circle[^>]*fill="#d89614"/g) ?? []).length, 2);
+  assert.equal((interest.match(/<line[^>]*stroke="#d89614"/g) ?? []).length, 0);
+  assert.match(interest, /Interest Coverage: -3.00x/);
+  assert.match(interest, /200.00x/);
   for (const key of [
     'currentRatio',
     'debtToEquity',
@@ -98,6 +110,6 @@ test('all-missing interest coverage does not remove other financial ratios', () 
   const html = render(
     createElement(FinancialRatioChart, { rows, mode: 'annual' }),
   );
-  assert.equal((html.match(/<circle/g) ?? []).length, 2);
+  assert.equal((html.match(/<circle/g) ?? []).length, 1);
   assert.doesNotMatch(html, /Interest Coverage: 0/);
 });

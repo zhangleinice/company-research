@@ -12,7 +12,7 @@ import {
   CashFlowQualityChart,
   cashFlowQualitySeries,
 } from '../src/pages/CompanyDetail/EnterpriseQuality/CashFlow/components/CashFlowQualityChart.js';
-import { FinancialHealthChart } from '../src/pages/CompanyDetail/EnterpriseQuality/FinancialHealth/components/FinancialHealthChart.js';
+import { FinancialHealthChart } from '../src/pages/CompanyDetail/FinancialAnalysis/FinancialHealth/components/FinancialHealthChart.js';
 import { cashFlowSeries } from '../src/pages/CompanyDetail/EnterpriseQuality/CashFlow/components/CashFlowCharts.js';
 import { FinancialTrendChart } from '../src/pages/CompanyDetail/components/financial/FinancialTrendChart.js';
 import { FinancialAnalysis } from '../src/pages/CompanyDetail/EnterpriseQuality/components/FinancialAnalysis.js';

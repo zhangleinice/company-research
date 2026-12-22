@@ -239,3 +239,78 @@ it('rejects unsupported currency and a missing debt-note rollup rather than infe
     .remove();
   expect(extractDebtDisclosures($.xml(), d.metadata)).toEqual([]);
 });
+
+it('reuses older inline annual statements only for missing annual ROIC capital', async () => {
+  const { supplementAnnualCapital } =
+    await import('../src/modules/financials/annual-roic-capital');
+  const { annualRoicHistory } =
+    await import('../src/modules/financials/annual-roic');
+  const raw = facts.AAPL.raw;
+  const annual = normalizeCompanyFacts(raw, [], '3571').annual;
+  const before = structuredClone(
+    annual.map((x) => x.sources.balanceSheetInputs),
+  );
+  const expected = extracted.find(
+    (x) =>
+      x.metadata.ticker === 'AAPL' && x.metadata.reportDate === '2026-09-26',
+  )!;
+  const m = expected.metadata;
+  const document = jest.fn().mockResolvedValue({
+    html: expected.html.replace(
+      /xbrl.sec.gov\/dei\/2026/g,
+      'xbrl.sec.gov/dei/2020-01-31',
+    ),
+  });
+  const service = new SecService({} as never, { document } as never);
+  const recent = {
+    form: ['10-K'],
+    reportDate: [m.reportDate],
+    filingDate: [m.filingDate],
+    accessionNumber: [m.accessionNumber],
+    primaryDocument: [m.sourceUrl.split('/').pop()],
+    isInlineXBRL: [1],
+  };
+  const load = (ends: Set<string>) =>
+    service.historicalDebt(
+      m.cik,
+      { cik: m.cik, filings: { recent } },
+      ends,
+      [],
+    );
+  expect(await load(new Set(['2017-12-31']))).toEqual([]);
+  expect(document).not.toHaveBeenCalled();
+  await supplementAnnualCapital(raw, annual, [], load);
+  expect(document).toHaveBeenCalledTimes(1);
+  expect(annual.map((x) => x.sources.balanceSheetInputs)).toEqual(before);
+  expect(
+    annualRoicHistory(annual).results[0].endingCapital.components?.financingDebt
+      .value,
+  ).toBe(81567e6);
+});
+
+it('accepts a reconciled original borrowing total but never mixes a restated comparative', async () => {
+  const { supplementAnnualCapital } =
+    await import('../src/modules/financials/annual-roic-capital');
+  const raw = structuredClone(facts.MSFT.raw);
+  const tax = raw.facts['us-gaap'];
+  const annual = normalizeCompanyFacts(raw, [], '7372').annual;
+  const end = annual[1].periodEnd;
+  const current = inputs(annual[1]);
+  const original = tax.Assets.units.USD.find(
+    (x: { end: string; accn: string; form: string }) =>
+      x.end === end && x.form === '10-K' && x.accn !== current.accessionNumber,
+  );
+  expect(original).toBeDefined();
+  const fact = { ...original, val: 0 };
+  tax.ShortTermBorrowings = { units: { USD: [fact] } };
+  const load = jest.fn().mockResolvedValue([]);
+  await supplementAnnualCapital(raw, annual, [], load);
+  expect(annual[1].sources.annualRoicCapital).toMatchObject({
+    accessionNumber: original.accn,
+    financingDebt: { value: 89323e6 },
+  });
+  original.val += 1;
+  const changed = normalizeCompanyFacts(raw, [], '7372').annual;
+  await supplementAnnualCapital(raw, changed, [], load);
+  expect(changed[1].sources.annualRoicCapital).toBeUndefined();
+});

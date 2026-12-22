@@ -50,12 +50,14 @@ function setup() {
       await save();
     }),
   };
+  const proxy = { update: jest.fn().mockResolvedValue({ status: 'READY' }) };
   const service = new CompanyUpdateService(
     db as unknown as PrismaService,
     companies as unknown as CompanyService,
     incremental as never,
+    proxy as never,
   );
-  return { service, db, companies, incremental, task: () => task };
+  return { service, db, companies, incremental, proxy, task: () => task };
 }
 describe('incremental unified company update', () => {
   it('coalesces repeated clicks, retains financial refresh, and only invokes the incremental coordinator', async () => {
@@ -71,6 +73,18 @@ describe('incremental unified company update', () => {
     expect(incremental.plan).toHaveBeenCalledWith('0001652044', false);
     expect(incremental.execute).toHaveBeenCalledTimes(1);
     expect((await service.state('0001652044')).status).toBe('READY');
+  });
+  it('keeps revenue and annual work running on partial proxy parsing', async () => {
+    const e = setup();
+    e.proxy.update.mockResolvedValueOnce({ status: 'PARTIAL' });
+    await e.service.start('0001652044', 'FULL');
+    await e.service.tick();
+    expect(e.proxy.update).toHaveBeenCalledTimes(1);
+    expect(e.incremental.execute).toHaveBeenCalledTimes(1);
+    expect(e.incremental.updateRevenue).toHaveBeenCalledTimes(1);
+    expect(
+      (await e.service.state('0001652044')).progress?.stages.proxy?.status,
+    ).toBe('FAILED');
   });
   it('marks valuation refresh failure partial with the retained period instead of claiming fresh valuation data', async () => {
     const e = setup();

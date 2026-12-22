@@ -1,3 +1,4 @@
+import { isDeiConcept } from '../sec/dei';
 import { createHash } from 'node:crypto';
 import { load } from 'cheerio';
 import { amount, qname } from '../revenue/parser/facts.cjs';
@@ -63,9 +64,8 @@ export function extractDebtDisclosures(
     nodes
       .filter(
         (n) =>
-          /^\{http:\/\/xbrl.sec.gov\/dei\/\d{4}\}/.test(
-            qname(n, n.attribs?.name ?? '') ?? '',
-          ) && n.attribs?.name?.split(':').pop() === name,
+          isDeiConcept(qname(n, n.attribs?.name ?? '') ?? '') &&
+          n.attribs?.name?.split(':').pop() === name,
       )
       .map((n) => clean($(n).text()));
   if (
@@ -198,7 +198,13 @@ export function extractDebtDisclosures(
       const text = format?.endsWith('}fixed-zero')
         ? '—'
         : clean(numeric.text());
-      const number = Number(amount(text, a.scale, a.sign, format));
+      const declaredZero =
+        format ===
+          '{http://www.sec.gov/inlineXBRL/transformation/2015-08-31}numwordsen' &&
+        /^(no|zero)$/i.test(text);
+      const number = declaredZero
+        ? 0
+        : Number(amount(text, a.scale, a.sign, format));
       if (!Number.isSafeInteger(number)) continue;
       const concept = /^\{https?:\/\/fasb.org\/us-gaap\//.test(qualified)
         ? `us-gaap:${tag}`
@@ -471,27 +477,62 @@ export function extractDebtDisclosures(
         ),
     );
     if (extraDebtBS.length || unsupportedBorrowing) continue;
-    const shortAmount =
-      borrow ??
-      (bs.some((x) =>
-        [
-          'CommercialPaper',
-          'ShortTermBorrowings',
-          'ShortTermDebt',
-          'NotesAndLoansPayable',
-        ].includes(x.tag),
+    // When no standalone borrowing total exists, require an exhaustive
+    // balance-sheet breakdown as well as the debt-note reconciliation.
+    // A missing borrowing component is never stored as a reported zero.
+    if (!short && !cp) {
+      const lines = bs.filter(
+        (x) =>
+          rowPosition(x) > rowPosition(asset) &&
+          rowPosition(x) < rowPosition(currentLiability),
+      );
+      if (
+        !lines.length ||
+        lines.some((x) => x.value.fact.val < 0) ||
+        lines.reduce((sum, x) => sum + x.value.fact.val, 0) !==
+          currentLiability.value.fact.val ||
+        other ||
+        !lines.some(
+          (x) =>
+            x.tag === current.tag &&
+            x.value.fact.val === current.value.fact.val,
+        ) ||
+        all.some((x) =>
+          [
+            'CommercialPaper',
+            'ShortTermBorrowings',
+            'ShortTermDebt',
+            'OtherShortTermBorrowings',
+          ].includes(x.tag),
+        )
       )
-        ? null
-        : 0);
-    if (shortAmount === null) continue;
+        continue;
+      used.push(currentLiability, ...lines);
+    }
+    const currentWithBorrowings =
+      borrow === undefined
+        ? current.value.fact.val
+        : current.value.fact.val + borrow;
     used.push(...[short, cp, other].filter((x): x is Occurrence => !!x));
     const notePlain = note.some(
       (x) =>
         x.value.concept === 'us-gaap:LongTermDebtNoncurrent' &&
         x.value.fact.val === long.value.fact.val,
     );
-    if (rawLong || notePlain) {
-      currentDebt = current.value.fact.val + shortAmount;
+    if (combinedLong && combinedCurrent && !rawLong && !notePlain) {
+      if (
+        current !== combinedCurrent &&
+        (!leaseCurrent ||
+          current.value.fact.val + leaseCurrent.value.fact.val !==
+            combinedCurrent.value.fact.val)
+      )
+        continue;
+      funding = combinedLong.value.fact.val + combinedCurrent.value.fact.val;
+      if (borrow !== undefined) funding += borrow;
+      used.push(combinedCurrent);
+    } else if (rawLong || notePlain) {
+      if (current === combinedCurrent) continue;
+      currentDebt = currentWithBorrowings;
       longDebt = long.value.fact.val;
       plain = currentDebt + longDebt;
       if (leaseAmount !== null) {
@@ -501,21 +542,14 @@ export function extractDebtDisclosures(
     } else if (combinedLong && leaseCurrent && bundledLease) {
       funding =
         combinedLong.value.fact.val +
-        current.value.fact.val +
-        leaseCurrent.value.fact.val +
-        shortAmount;
+        currentWithBorrowings +
+        leaseCurrent.value.fact.val;
       used.push(leaseCurrent, bundledLease);
       if (leaseAmount !== null) {
         plain = funding - leaseAmount;
-        currentDebt = current.value.fact.val + shortAmount;
+        currentDebt = currentWithBorrowings;
         longDebt = plain - currentDebt;
       }
-    } else if (combinedLong && combinedCurrent) {
-      funding =
-        combinedLong.value.fact.val +
-        combinedCurrent.value.fact.val +
-        shortAmount;
-      used.push(combinedCurrent);
     }
     const disposal = all.some(
       (x) =>

@@ -6,7 +6,7 @@ import {
   LoadingState,
   SecLink,
   Status,
-} from '../components/FilingResearch.js';
+} from '../../components/FilingResearch.js';
 export function OperatingAnalysis({ data }: { data: FilingResearch }) {
   const a = data.annual.data,
     r = a?.record;
@@ -22,9 +22,6 @@ export function OperatingAnalysis({ data }: { data: FilingResearch }) {
               {r.identity.filingDate} · <SecLink url={r.identity.sourceUrl} />
             </Typography.Paragraph>
             <Space orientation="vertical" size={16} className="full-width">
-              <Block title="经营表现" block={r.blocks.performance}>
-                <Findings items={r.blocks.performance.data ?? []} />
-              </Block>
               <Block title="经营展望" block={r.blocks.outlook}>
                 <Findings items={r.blocks.outlook.data ?? []} />
               </Block>

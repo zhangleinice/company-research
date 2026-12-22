@@ -3,11 +3,6 @@ import type { ResearchUpdateJob } from '@company-research/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { SecFilingsService } from '../sec/sec-filings.service';
 import { AnnualResearchService } from './annual-research.service';
-import { QuarterlyResearchService } from './quarterly-research.service';
-import { MaterialEventsService } from './material-events.service';
-import { selectCurrentReport } from '../sec/current-report-parser';
-import { currentReportResearchScope } from '../sec/material-research-scope';
-import { CurrentReportsService } from '../sec/current-reports.service';
 import { RevenueService } from '../revenue/revenue.service';
 @Injectable()
 export class IncrementalResearchService {
@@ -15,9 +10,6 @@ export class IncrementalResearchService {
     private readonly db: PrismaService,
     private readonly files: SecFilingsService,
     private readonly annual: AnnualResearchService,
-    private readonly quarterly: QuarterlyResearchService,
-    private readonly events: MaterialEventsService,
-    private readonly reports: CurrentReportsService,
     private readonly revenue: RevenueService,
   ) {}
   async plan(cik: string, refresh = true): Promise<ResearchUpdateJob[]> {
@@ -93,76 +85,6 @@ export class IncrementalResearchService {
       () => this.annual.prepare(cik),
       () => this.annual.state(cik),
     );
-    for (const f of d.quarterlies)
-      await add(
-        'quarterlyResearch',
-        f,
-        () => this.quarterly.prepare(cik, f.accessionNumber),
-        async () => {
-          const s = (
-            await this.quarterly.state(cik, f.accessionNumber)
-          ).quarters.find(
-            (q) => q.filing.accessionNumber === f.accessionNumber,
-          );
-          return {
-            status: s?.status ?? 'NOT_GENERATED',
-            record: s?.record ?? null,
-          };
-        },
-      );
-    for (const f of d.events.filter(
-      (f) => f.filingDate > d.annual!.reportDate!,
-    )) {
-      const selection = selectCurrentReport(f.items);
-      if (['SKIPPED_EARNINGS', 'EXHIBITS_ONLY'].includes(selection)) {
-        jobs.push({
-          kind: 'materialEvents',
-          accessionNumber: f.accessionNumber,
-          reportDate: f.reportDate,
-          status: 'SKIPPED',
-          reason: '普通业绩发布或仅附件索引',
-        });
-        continue;
-      }
-      try {
-        const source = await this.reports.prepare(f);
-        if (
-          currentReportResearchScope(source.parsed).status === 'SKIPPED_ROUTINE'
-        ) {
-          jobs.push({
-            kind: 'materialEvents',
-            accessionNumber: f.accessionNumber,
-            reportDate: f.reportDate,
-            status: 'SKIPPED',
-            reason: '明确的例行薪酬披露',
-          });
-          continue;
-        }
-      } catch (e) {
-        jobs.push({
-          kind: 'materialEvents',
-          accessionNumber: f.accessionNumber,
-          reportDate: f.reportDate,
-          status: 'BLOCKED',
-          reason: e instanceof Error ? e.message : '解析失败',
-        });
-        continue;
-      }
-      await add(
-        'materialEvents',
-        f,
-        () => this.events.prepare(cik, f.accessionNumber),
-        async () => {
-          const s = (
-            await this.events.state(cik, f.accessionNumber)
-          ).filings.find((q) => q.filing.accessionNumber === f.accessionNumber);
-          return {
-            status: s?.status ?? 'NOT_GENERATED',
-            record: s?.record ?? null,
-          };
-        },
-      );
-    }
     return jobs;
   }
   async updateRevenue(cik: string) {
@@ -182,27 +104,14 @@ export class IncrementalResearchService {
       job.status = 'RUNNING';
       await save();
       try {
-        const result =
-          job.kind === 'annualResearch'
-            ? await this.annual.generate(
-                cik,
-                undefined,
-                job.accessionNumber,
-                true,
-              )
-            : job.kind === 'quarterlyResearch'
-              ? await this.quarterly.generate(
-                  cik,
-                  job.accessionNumber,
-                  undefined,
-                  true,
-                )
-              : await this.events.generate(
-                  cik,
-                  job.accessionNumber,
-                  undefined,
-                  true,
-                );
+        if (job.kind !== 'annualResearch')
+          throw Error('该类申报已退出自动研究范围');
+        const result = await this.annual.generate(
+          cik,
+          undefined,
+          job.accessionNumber,
+          true,
+        );
         job.status = result.record.status === 'READY' ? 'SUCCESS' : 'BLOCKED';
         job.reason =
           job.status === 'BLOCKED'

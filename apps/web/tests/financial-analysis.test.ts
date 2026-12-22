@@ -10,7 +10,7 @@ import {
 } from '@company-research/shared';
 import { CompanyResearchSections } from '../src/pages/CompanyDetail/components/CompanyResearchSections.js';
 import { FinancialAnalysis } from '../src/pages/CompanyDetail/EnterpriseQuality/components/FinancialAnalysis.js';
-import { ManagementAnalysis } from '../src/pages/CompanyDetail/Management/index.js';
+import { CapitalAllocationContent } from '../src/pages/CompanyDetail/Management/CapitalAllocationContent.js';
 import { FinancialTrendChart } from '../src/pages/CompanyDetail/components/financial/FinancialTrendChart.js';
 import {
   METRICS,
@@ -86,19 +86,25 @@ for (const [ticker, cik] of [
   ['NVDA', '0001045810'],
   ['AAPL', '0000320193'],
 ]) {
-  test(`${ticker}: renders basic information above four tabs and defaults to Business without mounting other analyses`, () => {
+  test(`${ticker}: renders basic information above six tabs and defaults to Business without mounting other analyses`, () => {
     const html = renderToStaticMarkup(
       createElement(CompanyResearchSections, {
         detail: detail(ticker, cik),
-        mode: 'annual',
         saving: false,
         onFavorite: () => {},
         onReload: () => {},
-        onModeChange: () => {},
       }),
     );
     assert.ok(html.includes('公司基本信息'));
-    for (const label of ['商业模式', '企业质量', '管理层', '内在价值'])
+    assert.ok(!html.includes('公司研究报告'));
+    for (const label of [
+      '商业模式',
+      '竞争优势',
+      '财务分析',
+      '管理层',
+      '内在价值',
+      '研究报告',
+    ])
       assert.ok(html.includes(label), label);
     assert.match(html, /aria-selected="true"[^>]*>商业模式/);
     assert.ok(html.indexOf('公司基本信息') < html.indexOf('ant-tabs'));
@@ -298,19 +304,6 @@ test('cash flow charts show negative values, exact USD tooltips and null gaps', 
   assert.doesNotMatch(html, /NaN|Infinity|stroke-width="2"/);
 });
 
-test('health chart selects all three period-end balances and defaults to comparison', async () => {
-  const { healthSeries } =
-    await import('../src/pages/CompanyDetail/EnterpriseQuality/FinancialHealth/components/FinancialHealthChart.js');
-  assert.deepEqual(
-    healthSeries('all').map((x) => x.key),
-    ['cash', 'marketableSecurities', 'totalDebt'],
-  );
-  for (const key of ['cash', 'marketableSecurities', 'totalDebt'] as const)
-    assert.deepEqual(
-      healthSeries(key).map((x) => x.key),
-      [key],
-    );
-});
 test('health shows six core cards and only verified liquidity; removes auxiliary metrics', () => {
   const source = detail('GOOGL', '0001652044');
   source.annual[0].cashAndShortTermSecurities = 126843e6;
@@ -351,9 +344,9 @@ test('health shows six core cards and only verified liquidity; removes auxiliary
   assert.ok(render('quarterly').includes('—'));
 });
 
-test('health chart uses separate balances, period-end tooltips and null gaps without zero filling', async () => {
+test('health chart uses approved liquid assets, period-end tooltips and null gaps without zero filling', async () => {
   const { healthSeries } =
-    await import('../src/pages/CompanyDetail/EnterpriseQuality/FinancialHealth/components/FinancialHealthChart.js');
+    await import('../src/pages/CompanyDetail/FinancialAnalysis/FinancialHealth/components/FinancialHealthChart.js');
   const rows = [
     period('2024-12-31', {
       cash: 10e8,
@@ -362,7 +355,7 @@ test('health chart uses separate balances, period-end tooltips and null gaps wit
     }),
     period('2025-12-31', {
       cash: 12e8,
-      marketableSecurities: 0,
+      cashAndShortTermSecurities: 12e8,
       totalDebt: 6e8,
     }),
   ];
@@ -370,7 +363,7 @@ test('health chart uses separate balances, period-end tooltips and null gaps wit
     createElement(FinancialTrendChart, {
       rows,
       mode: 'annual',
-      series: healthSeries('all'),
+      series: healthSeries,
       unit: 'money',
       title: '现金储备与有息债务历史趋势（亿美元）',
       moneyDivisor: 1e8,
@@ -381,9 +374,11 @@ test('health chart uses separate balances, period-end tooltips and null gaps wit
   assert.ok(html.includes('截至 2025-12-31'));
   assert.ok(!html.includes('2024-12-31 · Marketable Securities:'));
   assert.ok(!html.includes('截至 2024-12-31 · Marketable Securities: 0'));
-  assert.ok(html.includes('截至 2025-12-31 · Marketable Securities: 0'));
+  assert.ok(
+    html.includes('截至 2025-12-31 · Cash + Marketable Securities: 12'),
+  );
   assert.ok(html.includes('1,200,000,000 USD'));
-  assert.equal(new Set(healthSeries('all').map((x) => x.color)).size, 3);
+  assert.equal(new Set(healthSeries.map((x) => x.color)).size, 2);
 });
 
 test('shareholder returns appear in their own fifth module with share units and explicit missing values', () => {
@@ -519,7 +514,7 @@ test('separate cash flow and health modules retain their ordered cards and indep
     assert.match(cash, /Cash Flow Quality Trends/);
     assert.equal((cash.match(/role="radiogroup"/g) ?? []).length, 2);
     assert.equal((health.match(/data-metric=/g) ?? []).length, 6);
-    assert.equal((health.match(/role="radiogroup"/g) ?? []).length, 2);
+    assert.equal((health.match(/role="radiogroup"/g) ?? []).length, 1);
     assert.match(health, /现金储备与有息债务历史趋势/);
     assert.doesNotMatch(cash, /data-metric="totalDebt"|<table/);
     assert.doesNotMatch(health, /data-metric="fcfMargin"/);
@@ -612,6 +607,7 @@ test('quality reuses Growth, Profitability and Cash Flow in order; shareholder r
   const source = detail('GOOGL', '0001652044');
   const html = renderToStaticMarkup(
     createElement(CompanyQualityContent, {
+      quality: { data: null, error: '', loading: true },
       detail: source,
       mode: 'quarterly',
       onModeChange() {},
@@ -637,7 +633,7 @@ test('quality reuses Growth, Profitability and Cash Flow in order; shareholder r
   assert.ok(html.includes('财务报告期间口径'));
   assert.ok(html.includes('独立季度'));
   const management = renderToStaticMarkup(
-    createElement(ManagementAnalysis, { detail: source }),
+    createElement(CapitalAllocationContent, { detail: source }),
   );
   assert.ok(management.includes('data-analysis-module="dividends"'));
   assert.ok(management.includes('data-analysis-module="repurchases"'));
@@ -650,6 +646,7 @@ test('enterprise quality excludes advanced metrics and placeholders in both mode
   for (const mode of ['annual', 'quarterly'] as const) {
     const html = renderToStaticMarkup(
       createElement(CompanyQualityContent, {
+        quality: { data: null, error: '', loading: true },
         detail: detail('GOOGL', '0001652044'),
         mode,
         onModeChange() {},
@@ -671,4 +668,74 @@ test('enterprise quality excludes advanced metrics and placeholders in both mode
       /advanced-quality|Advanced Quality Metrics|高级质量指标|Owner Earnings|Maintenance CapEx|Growth CapEx|经济商誉|管理层资本配置能力|quality-sources|TTM.*仅使用已有SEC缓存/,
     );
   }
+});
+import { FinancialAnalysis as V2 } from '../src/pages/CompanyDetail/FinancialAnalysis/index.js';
+test('annual analysis renders four sections, handles old rows and keeps valid risks when performance fails', () => {
+  const d = detail('TEST', '0000000001');
+  d.annual = [
+    period('2025-12-31', { revenue: 1e9, netIncome: 5e8 }),
+    period('2024-12-31', { netIncome: -2 }),
+  ];
+  const record = {
+    identity: {
+      cik: d.cik,
+      formType: '10-K',
+      accessionNumber: 'test',
+      reportDate: '2025-12-31',
+      sourceUrl: 'https://www.sec.gov/Archives/test',
+    },
+    status: 'PARTIAL',
+    blocks: {
+      performance: { status: 'INVALID', errors: ['不可用'] },
+      risks: {
+        status: 'VALID',
+        data: {
+          groups: [{ findings: [{ text: '特定风险' }, { text: '特定风险' }] }],
+        },
+      },
+    },
+  } as unknown as import('@company-research/shared').AnnualResearchRecord;
+  const view = () =>
+    renderToStaticMarkup(
+      createElement(V2, {
+        detail: d,
+        revision: 0,
+        annual: {
+          loading: false,
+          error: '',
+          data: { status: 'PARTIAL', record, error: null },
+        },
+      }),
+    );
+  const html = view();
+  for (const label of [
+    '成长性',
+    '收益性',
+    '财务健康',
+    '风险分析',
+    '个人思考',
+    '成长来源',
+    '10Y',
+    'SG&amp;A',
+    '不可用',
+    '扭亏为盈',
+  ])
+    assert.ok(html.includes(label), label);
+  assert.equal(html.split('特定风险').length, 2);
+  assert.doesNotMatch(html, /成长质量|研究方向/);
+  assert.ok(html.indexOf('个人思考') > html.indexOf('特定风险'));
+  const reflection = html.slice(html.indexOf('个人思考'));
+  const headings = ['成长性', '收益性', '财务健康', '风险分析'].map((label) =>
+    reflection.indexOf(label),
+  );
+  assert.ok(
+    headings.every((pos, i) => pos >= 0 && (!i || pos > headings[i - 1])),
+  );
+  assert.equal((reflection.match(/<ol[^>]*>/g) ?? []).length, 4);
+  assert.equal((reflection.match(/<li>/g) ?? []).length, 16);
+  assert.doesNotMatch(reflection, /<textarea|<input/);
+  assert.equal((html.match(/data-metric=/g) ?? []).length, 6);
+  assert.doesNotMatch(html, /全部对比|季度风险|NaN|Infinity/);
+  record.identity.reportDate = '2024-12-31';
+  assert.doesNotMatch(view(), /特定风险/);
 });

@@ -12,6 +12,14 @@ const TAGS = {
     'IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest',
 } as const;
 export type IncomeKey = keyof typeof TAGS;
+const CHECKS = {
+  historicalPretax:
+    'IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments',
+  nonOperating: 'NonoperatingIncomeExpense',
+  consolidated: 'ProfitLoss',
+  net: 'NetIncomeLoss',
+} as const;
+type InputKey = IncomeKey | keyof typeof CHECKS;
 interface Fact extends Record<string, unknown> {
   start: string;
   end: string;
@@ -52,9 +60,11 @@ export function reportedRoicIncome(
       : {};
   const groups = new Map<
     string,
-    { filed: string; accn: string; facts: Partial<Record<IncomeKey, Fact[]>> }
+    { filed: string; accn: string; facts: Partial<Record<InputKey, Fact[]>> }
   >();
-  for (const [key, tag] of Object.entries(TAGS) as [IncomeKey, string][]) {
+  for (const [key, tag] of Object.entries(
+    quarterly ? TAGS : { ...TAGS, ...CHECKS },
+  ) as [InputKey, string][]) {
     const c = tax[tag];
     const units = isObject(c) && isObject(c.units) ? c.units : {};
     for (const f of Array.isArray(units.USD) ? units.USD : []) {
@@ -85,11 +95,40 @@ export function reportedRoicIncome(
       groups.set(id, g);
     }
   }
-  const ordered = [...groups.values()].sort(
-    (a, b) => b.filed.localeCompare(a.filed) || b.accn.localeCompare(a.accn),
-  );
+  const ordered = [...groups.values()]
+    .filter(
+      ({ facts }) =>
+        facts.operatingIncome ||
+        facts.incomeTaxExpense ||
+        facts.pretaxIncome ||
+        facts.historicalPretax,
+    )
+    .sort(
+      (a, b) => b.filed.localeCompare(a.filed) || b.accn.localeCompare(a.accn),
+    );
   const unique = (xs?: Fact[]) =>
     xs?.length && xs.every((x) => x.val === xs[0].val) ? xs[0] : undefined;
+  // Older pretax facts can exclude equity-method results. Require both
+  // sides of the same filing's income statement to reconcile exactly.
+  for (const { facts: f } of ordered) {
+    if (f.pretaxIncome || !f.historicalPretax) continue;
+    const old = unique(f.historicalPretax);
+    const op = unique(f.operatingIncome),
+      other = unique(f.nonOperating);
+    const expense = unique(f.incomeTaxExpense),
+      profit = unique(f.consolidated ?? f.net);
+    if (
+      old &&
+      op &&
+      other &&
+      expense &&
+      profit &&
+      [op, other, expense, profit].every((x) => x.form === old.form) &&
+      op.val + other.val === old.val &&
+      old.val - expense.val === profit.val
+    )
+      f.pretaxIncome = [old];
+  }
   const complete = ordered.find((g) =>
     Object.keys(TAGS).every((k) => unique(g.facts[k as IncomeKey])),
   );
@@ -115,21 +154,35 @@ export function reportedRoicIncome(
           ? '缺少SEC公司身份，年度来源未核准'
           : `缺少同一完整年度申报的${TAGS[key]}或同一申报数据冲突`,
       );
+    const fields = selected?.facts;
+    const historical =
+      key === 'pretaxIncome' && fields?.historicalPretax?.includes(f);
+    const evidence: [string, Fact][] =
+      historical && fields
+        ? [
+            [CHECKS.historicalPretax, f],
+            [CHECKS.nonOperating, unique(fields.nonOperating)!],
+            [
+              fields.consolidated ? CHECKS.consolidated : CHECKS.net,
+              unique(fields.consolidated ?? fields.net)!,
+            ],
+          ]
+        : [[TAGS[key], f]];
     return {
       value: f.val,
       status: 'VERIFIED',
       reason: null,
-      method: quarterly
-        ? 'reported_period_same_filing'
-        : 'reported_annual_same_filing',
-      items: [
-        {
-          ...f,
-          unit: 'USD',
-          concept: `us-gaap:${TAGS[key]}`,
-          url: `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${f.accn.replaceAll('-', '')}/${f.accn}-index.html`,
-        },
-      ],
+      method: historical
+        ? 'reconciled_historical_pretax'
+        : quarterly
+          ? 'reported_period_same_filing'
+          : 'reported_annual_same_filing',
+      items: evidence.map(([tag, source]) => ({
+        ...source,
+        unit: 'USD',
+        concept: `us-gaap:${tag}`,
+        url: `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${f.accn.replaceAll('-', '')}/${f.accn}-index.html`,
+      })),
     };
   };
   const taxDisclosures: AnnualRoicInputs['taxDisclosures'] = [];

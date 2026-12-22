@@ -43,35 +43,47 @@ export function CompanyUpdateProgressView({
               </Typography.Text>
             )}
 
-            {(['financials', 'filing', 'business', 'management'] as const)
+            {(
+              [
+                'financials',
+                'proxy',
+                'filing',
+                'business',
+                'management',
+              ] as const
+            )
               .map((stage) => [stage, update.progress!.stages[stage]] as const)
-              .map(([stage, result]) => (
-                <Typography.Text key={stage}>
-                  {
-                    (
+              .map(
+                ([stage, result]) =>
+                  result && (
+                    <Typography.Text key={stage}>
                       {
-                        financials: '财务数据',
-                        filing: '检查申报及研究缓存',
-                        business: '收入原表及财报补充',
-                        management: '生成缺失研究',
-                      } as Record<string, string>
-                    )[stage]
-                  }
-                  ：
-                  {
-                    (
+                        (
+                          {
+                            financials: '财务数据',
+                            proxy: '代理声明',
+                            filing: '检查申报及研究缓存',
+                            business: '收入原表及财报补充',
+                            management: '生成缺失研究',
+                          } as Record<string, string>
+                        )[stage]
+                      }
+                      ：
                       {
-                        PENDING: '等待',
-                        RUNNING: '更新中',
-                        SUCCESS: '成功',
-                        FAILED: '失败',
-                        SKIPPED: '跳过',
-                      } as Record<string, string>
-                    )[result.status]
-                  }
-                  {result.error ? `（${result.error}）` : ''}
-                </Typography.Text>
-              ))}
+                        (
+                          {
+                            PENDING: '等待',
+                            RUNNING: '更新中',
+                            SUCCESS: '成功',
+                            FAILED: '失败',
+                            SKIPPED: '跳过',
+                          } as Record<string, string>
+                        )[result.status]
+                      }
+                      {result.error ? `（${result.error}）` : ''}
+                    </Typography.Text>
+                  ),
+              )}
           </Space>
         )
       }

@@ -60,65 +60,10 @@ function fixture() {
       return { record: { status: 'READY' } };
     }),
   };
-  const quarterly = {
-    prepare: jest.fn(async (_cik, acc) => source(acc)),
-    state: jest.fn(async () => ({
-      quarters: d.quarterlies.map((f) => ({
-        filing: f,
-        status: complete.has(f.accessionNumber) ? 'READY' : 'NOT_GENERATED',
-        record: complete.has(f.accessionNumber) ? {} : null,
-      })),
-    })),
-    generate: jest.fn(async (_cik, acc) => {
-      calls++;
-      if (failed.has(acc)) throw Error('upstream unknown');
-      complete.add(acc);
-      return { record: { status: 'READY' } };
-    }),
-  };
-  const events = {
-    prepare: jest.fn(async (_cik, acc) => source(acc)),
-    state: jest.fn(async () => ({
-      filings: d.events.map((f) => ({
-        filing: f,
-        status: complete.has(f.accessionNumber) ? 'READY' : 'NOT_GENERATED',
-        record: complete.has(f.accessionNumber) ? {} : null,
-      })),
-    })),
-    generate: jest.fn(async (_cik, acc) => {
-      calls++;
-      if (failed.has(acc)) throw Error('upstream unknown');
-      complete.add(acc);
-      return { record: { status: 'READY' } };
-    }),
-  };
-  const reports = {
-    prepare: jest.fn(async (f) =>
-      f.accessionNumber === 'routine'
-        ? {
-            parsed: {
-              sections: [
-                {
-                  item: '5.02',
-                  paragraphs: [
-                    {
-                      text: 'annual equity awards include transitional awards',
-                    },
-                  ],
-                },
-              ],
-            },
-          }
-        : source(f.accessionNumber),
-    ),
-  };
   const service = new IncrementalResearchService(
     db as never,
     files as never,
     annual as never,
-    quarterly as never,
-    events as never,
-    reports as never,
     {} as never,
   );
   return {
@@ -128,44 +73,32 @@ function fixture() {
     failed,
     db,
     calls: () => calls,
-    quarterly,
-    events,
     files,
   };
 }
 describe('filing-level incremental plan and execution', () => {
-  it('derives 13 new calls, reuses three accepted filings, skips five; second update makes zero new calls', async () => {
-    const e = fixture(),
-      jobs = await e.service.plan('0000000001');
-    expect(jobs.filter((j) => j.status === 'PENDING')).toHaveLength(13);
-    expect(jobs.filter((j) => j.status === 'REUSED')).toHaveLength(3);
-    expect(jobs.filter((j) => j.status === 'SKIPPED')).toHaveLength(5);
-    await e.service.execute('0000000001', jobs, async () => {});
-    expect(e.calls()).toBe(13);
-    const again = await e.service.plan('0000000001');
-    await e.service.execute('0000000001', again, async () => {});
-    expect(e.calls()).toBe(13);
-  });
-  it('retains independent completions after failure and never requeues known failed records', async () => {
+  it('plans annual only, preserves historical filings and never retries blocked annual work', async () => {
     const e = fixture();
     const jobs = await e.service.plan('1');
-    e.failed.add('q2');
+    expect(jobs.map((j) => [j.kind, j.status])).toEqual([
+      ['annualResearch', 'REUSED'],
+    ]);
     await e.service.execute('1', jobs, async () => {});
-    expect(jobs.find((j) => j.accessionNumber === 'q2')?.status).toBe('FAILED');
-    expect(jobs.find((j) => j.accessionNumber === 'event-10')?.status).toBe(
-      'SUCCESS',
-    );
-    expect(
-      (await e.service.plan('1')).find((j) => j.accessionNumber === 'q2')
-        ?.status,
-    ).toBe('BLOCKED');
+    expect(e.calls()).toBe(0);
+    e.complete.delete('annual');
+    e.failed.add('annual');
+    expect((await e.service.plan('1'))[0].status).toBe('BLOCKED');
+    e.failed.clear();
+    await e.service.execute('1', await e.service.plan('1'), async () => {});
+    await e.service.execute('1', await e.service.plan('1'), async () => {});
+    expect(e.calls()).toBe(1);
   });
   it('discovers new periods and resets the annual window without deleting older results', async () => {
     const e = fixture();
     e.d.quarterlies.push(f('new-q', '10-Q'));
     expect(
       (await e.service.plan('1')).some((j) => j.accessionNumber === 'new-q'),
-    ).toBe(true);
+    ).toBe(false);
     e.d.annual = {
       ...e.d.annual,
       accessionNumber: 'new-annual',

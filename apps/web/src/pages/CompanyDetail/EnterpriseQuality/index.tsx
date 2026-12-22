@@ -1,7 +1,7 @@
 import { Space, Segmented, Typography } from 'antd';
 import type { CompanyDetail, FinancialMode } from '@company-research/shared';
-import { useEnterpriseQuality } from './hooks/useEnterpriseQuality.js';
-import { RevenueBreakdown } from './Growth/components/RevenueBreakdown.js';
+import type { QualityResource } from '../hooks/useEnterpriseQuality.js';
+import { RevenueBreakdown } from '../FinancialAnalysis/Growth/components/RevenueBreakdown.js';
 import { FinancialAnalysis } from './components/FinancialAnalysis.js';
 /** Period state remains in CompanyDetails; hidden tabs keep their child state. */
 export function CompanyQualityContent({
@@ -9,13 +9,14 @@ export function CompanyQualityContent({
   mode,
   onModeChange,
   revision = 0,
+  quality,
 }: {
   detail: CompanyDetail;
   mode: FinancialMode;
   onModeChange: (mode: FinancialMode) => void;
   revision?: number;
+  quality: QualityResource;
 }) {
-  const quality = useEnterpriseQuality(detail.ticker, revision);
   return (
     <Space orientation="vertical" size={24} className="full-width">
       <div className="analysis-mode-controls">

@@ -33,6 +33,7 @@ export const BALANCE_TAGS = [
   'CashCashEquivalentsAndShortTermInvestments',
   'MarketableSecurities',
   'MarketableSecuritiesCurrent',
+  'AvailableForSaleSecuritiesCurrent',
   'ShortTermInvestments',
   'OtherShortTermInvestments',
   'AssetsCurrent',
@@ -190,6 +191,36 @@ export function capitalInputs(
   let investments = missingInput(
     '缺少可与现金及短期投资合计勾稽的流动投资范围',
   );
+  // Legacy available-for-sale securities are a subset unless the
+  // filing's cash-management total proves the scope.
+  if (!choices.length) {
+    const legacy = nonnegative(fact('AvailableForSaleSecuritiesCurrent'));
+    if (legacy.value !== null) {
+      choices.push(legacy);
+      if (aggregate.value === null) {
+        const assets = fact('AssetsCurrent');
+        const parts = [
+          cash,
+          legacy,
+          ...[
+            'AccountsReceivableNetCurrent',
+            'InventoryNet',
+            'NontradeReceivablesCurrent',
+            'OtherAssetsCurrent',
+          ].map((tag) => nonnegative(fact(tag))),
+        ];
+        if (
+          parts.every((x) => x.value !== null) &&
+          parts.reduce((sum, x) => sum + x.value!, 0) === assets.value
+        )
+          investments = calculatedInput(
+            legacy.value,
+            'legacy_securities_reconciled_to_current_assets',
+            [assets, ...parts],
+          );
+      }
+    }
+  }
   const matches = choices.filter(
     (x) => cash.value !== null && aggregate.value === cash.value + x.value!,
   );
@@ -267,6 +298,7 @@ export function capitalInputs(
           plainDebt.reason ?? leases.reason ?? '不含租赁债务或融资租赁范围缺失',
           [...plainDebt.items, ...leases.items],
         );
+  const candidates = [debt];
   const combinedCurrent = nonnegative(
     fact('LongTermDebtAndCapitalLeaseObligationsCurrent'),
   );
@@ -283,13 +315,7 @@ export function capitalInputs(
       'short_borrowings_plus_current_and_noncurrent_debt_including_leases',
       [shortBorrowings, combinedCurrent, combinedLong],
     );
-    debt =
-      debt.value !== null && debt.value !== combined.value
-        ? missingInput('含租赁债务的两种口径不勾稽', [
-            ...debt.items,
-            ...combined.items,
-          ])
-        : combined;
+    candidates.unshift(combined);
   }
   const directCurrent = nonnegative(fact('DebtCurrent'));
   const plainLong = nonnegative(fact('LongTermDebtNoncurrent'));
@@ -307,15 +333,18 @@ export function capitalInputs(
         'current_debt_including_leases_plus_noncurrent_components',
         [directCurrent, plainLong, noncurrentLease],
       );
-    if (complete.value !== null)
-      debt =
-        debt.value !== null && debt.value !== complete.value
-          ? missingInput('直接债务合计与组成项冲突', [
-              ...debt.items,
-              ...complete.items,
-            ])
-          : complete;
+    if (complete.value !== null) candidates.unshift(complete);
   }
+  // Prefer reported inclusive amounts. Every independently complete path
+  // must agree, even if a third candidate matches one side of a conflict.
+  const available = candidates.filter((x) => x.value !== null);
+  debt =
+    new Set(available.map((x) => x.value)).size > 1
+      ? missingInput(
+          '含租赁债务合计与组成项冲突',
+          available.flatMap((x) => x.items),
+        )
+      : (available[0] ?? debt);
   const disposal = [
     'LiabilitiesOfDisposalGroupIncludingDiscontinuedOperation',
     'LiabilitiesOfDisposalGroupIncludingDiscontinuedOperationCurrent',

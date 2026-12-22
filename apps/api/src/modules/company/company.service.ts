@@ -1,3 +1,6 @@
+import { isObject } from '../financials/annual-financials';
+import { annualAnalysis } from '../financials/annual-analysis';
+import { annualRoaScope } from '../financials/roa-scope';
 import { valuationBaseline } from '../valuation/baseline';
 import { healthRatios } from '../financials/health-ratios';
 import { verifiedLiquidity } from '../financials/financial-health';
@@ -30,6 +33,8 @@ import {
 import { SecService, normalizeCik } from '../sec/sec.service';
 import { FinancialService } from '../financials/financial.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { supplementAnnualCapital } from '../financials/annual-roic-capital';
+import { hasDebtBalanceFacts } from '../financials/debt-disclosure';
 import type { NormalizedPeriod } from '../financials/normalize-company-facts';
 
 type Stored = Prisma.CompanyGetPayload<{
@@ -275,10 +280,22 @@ export class CompanyService {
         where: { cik: stored.cik },
       })
     )?.data;
+    const periods = stored.annualFinancials.map((row) => period(row, baseline));
+    const history = stored.annualFinancials
+      .map((row, i) => ({
+        ...periods[i],
+        sources: isObject(row.sources) ? row.sources : {},
+      }))
+      .reverse();
     return {
       ...item(stored, stored, 'annual', baseline),
-      annual: stored.annualFinancials.map((row) => {
-        const result = period(row, baseline);
+      annual: stored.annualFinancials.map((row, index) => {
+        const window = history.slice(0, history.length - index);
+        const current = window[window.length - 1];
+        const result = periods[index];
+        result.annualAnalysis = annualAnalysis(current, window);
+        result.roaScope = annualRoaScope(result, row.sources);
+        if (result.roaScope === 'unconfirmed') result.roa = null;
         result.capitalAllocation = annualCapitalAllocation(
           result,
           row.sources,
@@ -338,6 +355,19 @@ export class CompanyService {
         batch.sic,
         depreciationDisclosures,
       );
+      if (hasDebtBalanceFacts(facts))
+        await supplementAnnualCapital(
+          facts,
+          parsed.annual,
+          disclosures,
+          (ends) =>
+            this.sec.historicalDebt(
+              company.cik,
+              batch.submissions,
+              ends,
+              diagnostics,
+            ),
+        );
       for (const row of [...parsed.annual, ...parsed.quarterly])
         row.sources.debtDisclosureAcquisition = {
           version: 'debt-disclosure-v1',

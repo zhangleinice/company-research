@@ -27,14 +27,24 @@ function setup() {
         }: {
           where: { companyId: string };
           create: { companyId: string; content: string };
-          update: { content: string };
+          update: Partial<ResearchReport>;
         }) => {
           const previous = rows.get(where.companyId);
           const now = new Date(Date.UTC(2026, 10, 28, 0, 0, tick++));
           const row = previous
-            ? { ...previous, content: update.content, updatedAt: now }
+            ? { ...previous, ...update, updatedAt: now }
             : {
                 id: `report-${rows.size}`,
+                businessModel: '',
+                businessModelUpdatedAt: null,
+                competitiveAdvantage: '',
+                competitiveAdvantageUpdatedAt: null,
+                financialAnalysis: '',
+                financialAnalysisUpdatedAt: null,
+                management: '',
+                managementUpdatedAt: null,
+                valuation: '',
+                valuationUpdatedAt: null,
                 ...create,
                 createdAt: now,
                 updatedAt: now,
@@ -53,48 +63,62 @@ function setup() {
 }
 
 describe('ResearchReportsService', () => {
-  it('returns null before creation and preserves Markdown exactly on first save', async () => {
-    const { service, db } = setup();
-    expect((await service.get('0000000001')).report).toBeNull();
-    const content = '# Research\n\n  Personal judgment\n';
-    const result = await service.save('0000000001', {
-      content,
-      companyId: 'company-0000000002',
-    });
-    expect(result.report?.content).toBe(content);
-    expect(result.report?.companyId).toBe('company-0000000001');
-    expect(typeof result.report?.updatedAt).toBe('string');
+  it('only changes the selected section, preserving the legacy text and other dates', async () => {
+    const { service, db, rows } = setup();
+    const cik = '0000000001';
+    expect((await service.get(cik)).report).toBeNull();
+    const content = '  First\n\nSecond\n';
+    const first = (
+      await service.save(cik, { section: 'financialAnalysis', content })
+    ).report!;
+    expect(first.sections.financialAnalysis.content).toBe(content);
+    expect(first.sections.valuation.updatedAt).toBeNull();
     expect(db.researchReport.upsert).toHaveBeenCalledWith({
-      where: { companyId: 'company-0000000001' },
-      create: { companyId: 'company-0000000001', content },
-      update: { content },
+      where: { companyId: first.companyId },
+      create: {
+        companyId: first.companyId,
+        content: '',
+        financialAnalysis: content,
+        financialAnalysisUpdatedAt: expect.any(Date),
+      },
+      update: {
+        financialAnalysis: content,
+        financialAnalysisUpdatedAt: expect.any(Date),
+      },
     });
-  });
-  it('updates the same row, preserves createdAt and supports an empty report', async () => {
-    const { service, rows } = setup();
-    const first = await service.save('0000000001', { content: 'first' });
-    const second = await service.save('0000000001', { content: 'updated' });
-    expect(second.report?.id).toBe(first.report?.id);
-    expect(second.report?.createdAt).toBe(first.report?.createdAt);
-    expect(second.report?.updatedAt).not.toBe(first.report?.updatedAt);
-    const cleared = await service.save('0000000001', { content: '' });
-    expect(cleared.report?.content).toBe('');
-    expect(cleared.report).not.toBeNull();
+    rows.get(first.companyId)!.content = '# V1';
+    const save = (content: string) =>
+      service.save(cik, { section: 'management', content });
+    await save('A');
+    expect((await save('B')).report?.sections.management.content).toBe('B');
+    const last = (await save('')).report!;
+    expect(last.id).toBe(first.id);
+    expect(last.createdAt).toBe(first.createdAt);
+    expect(last.content).toBe('# V1');
+    expect(last.sections.financialAnalysis).toEqual(
+      first.sections.financialAnalysis,
+    );
+    expect(last.sections.management.content).toBe('');
+    expect(last.sections.management.updatedAt).toBeTruthy();
     expect(rows.size).toBe(1);
   });
   it('isolates reports by resolved company ID and surfaces save failures', async () => {
     const { service, db } = setup();
-    await service.save('0000000001', { content: 'one' });
+    await service.save('0000000001', { section: 'valuation', content: 'one' });
     expect((await service.get('0000000002')).report).toBeNull();
-    await service.save('0000000002', { content: 'two' });
+    await service.save('0000000002', { section: 'valuation', content: 'two' });
     db.researchReport.upsert.mockRejectedValueOnce(
       new Error('database unavailable'),
     );
     await expect(
-      service.save('0000000001', { content: 'failed' }),
+      service.save('0000000001', { section: 'valuation', content: 'failed' }),
     ).rejects.toThrow('database unavailable');
-    expect((await service.get('0000000001')).report?.content).toBe('one');
-    expect((await service.get('0000000002')).report?.content).toBe('two');
+    expect(
+      (await service.get('0000000001')).report?.sections.valuation.content,
+    ).toBe('one');
+    expect(
+      (await service.get('0000000002')).report?.sections.valuation.content,
+    ).toBe('two');
   });
   it('rejects invalid identities and non-string bodies without writing', async () => {
     const { service, db } = setup();
@@ -109,7 +133,11 @@ describe('ResearchReportsService', () => {
       null,
       {},
       [],
-      { content: null },
+      { content: 'V1' },
+      { section: 'content', content: 'unsafe' },
+      { section: '__proto__', content: 'unsafe' },
+      { section: 'management', content: 'x', valuation: 'overwrite' },
+      { section: 'valuation', content: null },
       { content: 0 },
       { content: false },
     ])

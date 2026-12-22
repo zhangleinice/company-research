@@ -1,3 +1,5 @@
+import { CompetitiveAdvantage } from '../CompetitiveAdvantage/index.js';
+import { useEnterpriseQuality } from '../hooks/useEnterpriseQuality.js';
 import { ResearchReport } from '../ResearchReport/index.js';
 import { useState } from 'react';
 import { IntrinsicValuation } from '../Valuation/index.js';
@@ -12,34 +14,43 @@ import {
   Popconfirm,
   Tabs,
 } from 'antd';
-import type { CompanyDetail, FinancialMode } from '@company-research/shared';
-import { CompanyQualityContent } from '../EnterpriseQuality/index.js';
+import type { CompanyDetail } from '@company-research/shared';
+import { FinancialAnalysis } from '../FinancialAnalysis/index.js';
+import { useAnnualResearch } from '../hooks/useAnnualResearch.js';
 import { InvestorRelationsLink } from './InvestorRelationsLink.js';
 import { ManagementAnalysis } from '../Management/index.js';
 
 export function CompanyResearchSections({
   detail,
   investorWebsite = null,
-  mode,
   saving,
   onFavorite,
-  onModeChange,
   onUpdate,
   updating = false,
   revision = 0,
 }: {
   detail: CompanyDetail;
   investorWebsite?: string | null;
-  mode: FinancialMode;
   saving: boolean;
   onFavorite: () => void;
-  onModeChange: (mode: FinancialMode) => void;
   onReload: () => void;
   onUpdate?: () => void;
   updating?: boolean;
   revision?: number;
 }) {
   const [activeTab, setActiveTab] = useState('business');
+  const [qualityRequested, setQualityRequested] = useState(false);
+  const [annualRequested, setAnnualRequested] = useState(false);
+  const annual = useAnnualResearch(
+    annualRequested ? detail.cik : undefined,
+    revision,
+  );
+  const quality = useEnterpriseQuality(
+    detail.ticker,
+    detail.cik,
+    revision,
+    qualityRequested,
+  );
   const managementResearch = useCachedResearch(
     detail.cik,
     'management',
@@ -106,7 +117,11 @@ export function CompanyResearchSections({
       </Card>
       <Tabs
         activeKey={activeTab}
-        onChange={setActiveTab}
+        onChange={(key) => {
+          if (key === 'financial-analysis') setAnnualRequested(true);
+          if (key === 'competitive-advantage') setQualityRequested(true);
+          setActiveTab(key);
+        }}
         destroyOnHidden={false}
         items={[
           {
@@ -122,13 +137,20 @@ export function CompanyResearchSections({
             ),
           },
           {
-            key: 'quality',
-            label: '企业质量',
+            key: 'competitive-advantage',
+            label: '竞争优势',
             children: (
-              <CompanyQualityContent
+              <CompetitiveAdvantage detail={detail} quality={quality} />
+            ),
+          },
+          {
+            key: 'financial-analysis',
+            label: '财务分析',
+            children: (
+              <FinancialAnalysis
+                key={detail.cik}
                 detail={detail}
-                mode={mode}
-                onModeChange={onModeChange}
+                annual={annual}
                 revision={revision}
               />
             ),

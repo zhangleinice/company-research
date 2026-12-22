@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Card, Segmented, Statistic, Tag, Tooltip, Typography } from 'antd';
 import type { FinancialMode, FinancialPeriod } from '@company-research/shared';
-import type { QualityResource } from '../../hooks/useEnterpriseQuality.js';
+import type { QualityResource } from '../../../hooks/useEnterpriseQuality.js';
 import {
   FinancialTrendChart,
   type TrendSeries,
@@ -15,7 +15,7 @@ import {
   roicStatus,
   type RoicHistory,
   type RoicResult,
-} from '../utils/roic-presentation.js';
+} from '../../../utils/roic-presentation.js';
 const label = (mode: FinancialMode) =>
   mode === 'annual' ? '年度报表口径参考 ROIC' : '单季度报表口径参考 ROIC';
 function Status({

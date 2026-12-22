@@ -24,7 +24,7 @@ import {
   roicHistory,
   roicPercent,
   roicStatus,
-} from '../src/pages/CompanyDetail/EnterpriseQuality/Profitability/utils/roic-presentation.js';
+} from '../src/pages/CompanyDetail/utils/roic-presentation.js';
 import { fetchEnterpriseQuality } from '../src/services/api.js';
 const samples = JSON.parse(
   gunzipSync(

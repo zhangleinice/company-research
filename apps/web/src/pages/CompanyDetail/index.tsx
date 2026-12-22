@@ -2,7 +2,6 @@ import { useEffect, useState, useRef } from 'react';
 import { Alert, Button, Card, Space, Spin, Typography, message } from 'antd';
 import type {
   CompanyDetail,
-  FinancialMode,
   CompanyUpdateState,
 } from '@company-research/shared';
 import {
@@ -27,7 +26,6 @@ export function CompanyDetails({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
-  const [mode, setMode] = useState<FinancialMode>('annual');
   const [investorWebsite, setInvestorWebsite] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [update, setUpdate] = useState<CompanyUpdateState | null>(null);
@@ -208,10 +206,8 @@ export function CompanyDetails({
           onUpdate={updateData}
           updating={updating}
           revision={aiRevision}
-          mode={mode}
           saving={saving}
           onFavorite={favorite}
-          onModeChange={setMode}
           onReload={() => setRevision((value) => value + 1)}
         />
       )}

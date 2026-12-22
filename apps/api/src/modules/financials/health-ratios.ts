@@ -34,12 +34,20 @@ export function healthRatios(
         x.accn === policy.snapshotAccession &&
         x.filed === policy.snapshotFiled,
     );
+  const debt = s.totalDebt;
+  const verifiedDebt =
+    isObject(debt) && debt.method === 'calculated'
+      ? debt.formula === 'currentDebt+noncurrentDebt' &&
+        Array.isArray(debt.inputs) &&
+        debt.inputs.length === 2 &&
+        debt.inputs.every(instant)
+      : instant(debt);
   const netDebt =
     policy.version === 2 &&
     policy.missingDebt === null &&
     finite(row.totalDebt) &&
     finite(row.cash) &&
-    instant(s.totalDebt) &&
+    verifiedDebt &&
     instant(s.cash)
       ? row.totalDebt - row.cash
       : null;

@@ -1,5 +1,5 @@
 import { Col, Row } from 'antd';
-import { MetricCards } from './Metrics.js';
+import { MetricCards } from '../../components/financial/Metrics.js';
 import { METRICS } from '../../utils/financial-analysis.js';
 import { Chart } from '../../components/financial/Chart.js';
 import { ShareholderReturnsChart } from '../../components/financial/ShareholderReturnsChart.js';

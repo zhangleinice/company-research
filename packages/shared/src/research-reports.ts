@@ -1,8 +1,23 @@
-/** User-authored Markdown; independent of financial and AI caches. */
+export const REPORT_SECTIONS = [
+  'businessModel',
+  'competitiveAdvantage',
+  'financialAnalysis',
+  'management',
+  'valuation',
+] as const;
+export type ReportSection = (typeof REPORT_SECTIONS)[number];
+
+export interface ReportEntry {
+  content: string;
+  updatedAt: string | null;
+}
+
 export interface ResearchReport {
   id: string;
   companyId: string;
-  content: string;
+  /** V1 source text. Section saves never overwrite it. */
+  readonly content: string;
+  sections: Record<ReportSection, ReportEntry>;
   createdAt: string;
   updatedAt: string;
 }
@@ -10,10 +25,10 @@ export interface ResearchReport {
 export interface ResearchReportResponse {
   cik: string;
   companyId: string;
-  /** null means not created; an existing empty report retains its timestamps. */
   report: ResearchReport | null;
 }
 
 export interface SaveResearchReportRequest {
+  section: ReportSection;
   content: string;
 }

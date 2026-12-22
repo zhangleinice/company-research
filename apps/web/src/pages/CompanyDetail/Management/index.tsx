@@ -1,12 +1,11 @@
-import { useState } from 'react';
+import { useRead } from '../hooks/useAnnualResearch.js';
+import { fetchProxyStatement } from '../../../services/api.js';
+import { CompensationAlignment } from './CompensationAlignment/index.js';
+import { IntegrityGovernance } from './IntegrityGovernance/index.js';
 import { Tabs } from 'antd';
 import type { CompanyDetail } from '@company-research/shared';
 import type { CachedResearch } from '../hooks/useCachedResearch.js';
 import { CapitalAllocationContent } from './CapitalAllocationContent.js';
-import { useFilingResearch } from './hooks/useFilingResearch.js';
-import { OperatingAnalysis } from './OperatingAnalysis/index.js';
-import { Risks } from './Risks/index.js';
-import { MaterialEvents } from './MaterialEvents/index.js';
 export function ManagementAnalysis({
   detail,
   research,
@@ -20,14 +19,17 @@ export function ManagementAnalysis({
   cik?: string;
   revision?: number;
 }) {
-  const [active, setActive] = useState('capital');
-  const data = useFilingResearch(cik, revision);
+  const proxy = useRead(cik, revision, fetchProxyStatement);
   return (
     <Tabs
-      activeKey={active}
-      onChange={setActive}
+      defaultActiveKey="alignment"
       destroyOnHidden={false}
       items={[
+        {
+          key: 'alignment',
+          label: '薪酬与利益一致性',
+          children: <CompensationAlignment {...proxy} />,
+        },
         {
           key: 'capital',
           label: '资本配置',
@@ -40,15 +42,9 @@ export function ManagementAnalysis({
           ),
         },
         {
-          key: 'operating',
-          label: '经营分析',
-          children: <OperatingAnalysis data={data} />,
-        },
-        { key: 'risks', label: '风险分析', children: <Risks data={data} /> },
-        {
-          key: 'events',
-          label: '重大事项',
-          children: <MaterialEvents data={data.events} />,
+          key: 'integrity',
+          label: '诚信与公司治理',
+          children: <IntegrityGovernance data={proxy.data} />,
         },
       ]}
     />

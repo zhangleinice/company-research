@@ -1,3 +1,4 @@
+import { isDeiConcept } from '../sec/dei';
 import { createHash } from 'node:crypto';
 import { load } from 'cheerio';
 import { qname } from '../revenue/parser/facts.cjs';
@@ -347,9 +348,7 @@ export function validateFilingIdentity(
         (n) =>
           n.type === 'tag' &&
           n.attribs.name?.split(':').pop() === name &&
-          /^\{http:\/\/xbrl.sec.gov\/dei\/\d{4}\}/.test(
-            qname(n, n.attribs.name) ?? '',
-          ),
+          isDeiConcept(qname(n, n.attribs.name) ?? ''),
       )
       .map((n) => normalize($(n).text()));
   const types = values('DocumentType'),

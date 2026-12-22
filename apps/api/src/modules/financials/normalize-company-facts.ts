@@ -1,3 +1,5 @@
+import { attachAnnualAnalysis, annualCagrPercent } from './annual-analysis';
+import { nciIncomeTag, roaIncome } from './roa-scope';
 import { estimateOperatingWorkingCapital } from './operating-working-capital';
 import {
   depreciationAmortization,
@@ -142,6 +144,21 @@ const growth = (current: number | null, prior: number | null) =>
     ? (current / prior - 1) * 100
     : null;
 
+export function companyFactReader(taxonomy: Record<string, unknown>) {
+  return function readTag(tag: string, unit = 'USD'): Value[] {
+    const concept = taxonomy[tag];
+    if (
+      !isObject(concept) ||
+      !isObject(concept.units) ||
+      !Array.isArray(concept.units[unit])
+    )
+      return [];
+    return concept.units[unit]
+      .filter(validFact)
+      .map((fact) => ({ fact, concept: `us-gaap:${tag}`, unit }));
+  };
+}
+
 /** Normalize periods using observation dates, not the fy/fp filing context on historical facts. */
 export function normalizeCompanyFacts(
   raw: unknown,
@@ -155,18 +172,7 @@ export function normalizeCompanyFacts(
   if (!isObject(raw) || !isObject(raw.facts) || !isObject(raw.facts['us-gaap']))
     return { annual: [], quarterly: [] };
   const taxonomy = raw.facts['us-gaap'];
-  function readTag(tag: string, unit = 'USD'): Value[] {
-    const concept = taxonomy[tag];
-    if (
-      !isObject(concept) ||
-      !isObject(concept.units) ||
-      !Array.isArray(concept.units[unit])
-    )
-      return [];
-    return concept.units[unit]
-      .filter(validFact)
-      .map((fact) => ({ fact, concept: `us-gaap:${tag}`, unit }));
-  }
+  const readTag = companyFactReader(taxonomy);
   const values = new Map<FinancialMetric, Value[]>();
   for (const [metric, tags] of Object.entries({
     ...FLOW_TAGS,
@@ -441,16 +447,11 @@ export function normalizeCompanyFacts(
       const endingEquity = balance([equityTag], anchor.end);
       const assets = balance(['Assets'], shift(anchor.start, -1));
       const endingAssets = balance(['Assets'], anchor.end);
-      // Prefer consolidated profit for total assets when reported in the same filing.
-      const totalIncome =
-        latest(
-          readTag('ProfitLoss').filter(
-            (x) =>
-              x.fact.start === anchor.start &&
-              x.fact.end === anchor.end &&
-              x.fact.accn === income?.fact.accn,
-          ),
-        ) ?? income;
+      const totalIncome = roaIncome(
+        result,
+        income && source(income),
+        roaCandidates,
+      );
       result.roe =
         equity &&
         endingEquity &&
@@ -468,7 +469,7 @@ export function normalizeCompanyFacts(
         assets.fact.val > 0 &&
         endingAssets.fact.val > 0
           ? divide(
-              totalIncome?.fact.val ?? null,
+              totalIncome?.value ?? null,
               (assets.fact.val + endingAssets.fact.val) / 2,
               100,
             )
@@ -485,12 +486,16 @@ export function normalizeCompanyFacts(
             source(endingEquity!),
           ],
         };
-      if (result.roa !== null)
+      if (result.roa !== null && totalIncome)
         result.sources.roa = {
           method: 'calculated',
-          formula: 'annualNetIncome/averageAssets*100',
+          priority: totalIncome.priority,
+          formula:
+            totalIncome.priority === 'P2'
+              ? '(parentNetIncome+noncontrollingNetIncome)/averageAssets*100'
+              : 'annualNetIncome/averageAssets*100',
           inputs: [
-            totalIncome && source(totalIncome),
+            ...totalIncome.inputs,
             source(assets!),
             source(endingAssets!),
           ],
@@ -514,6 +519,11 @@ export function normalizeCompanyFacts(
     }
     return result;
   }
+  const roaCandidates = [
+    ...readTag('ProfitLoss'),
+    ...readTag(nciIncomeTag),
+    ...readTag('NetIncomeLoss'),
+  ].map(source);
   const annual = annualAnchors.map((anchor) =>
     row({ ...anchor, q: null, yearStart: anchor.start }, false),
   );
@@ -873,7 +883,7 @@ export function normalizeCompanyFacts(
               b !== null &&
               a > 0 &&
               b > 0
-                ? (Math.pow(a / b, 1 / years) - 1) * 100
+                ? annualCagrPercent(a, b, years)
                 : null;
             current[`${metric}Cagr${years}y` as FinancialMetric] =
               value !== null && Number.isFinite(value) ? value : null;
@@ -967,6 +977,7 @@ export function normalizeCompanyFacts(
   for (const period of quarterly)
     attachOpeningCapital(period, [...quarterly, ...annual]);
   calculateGrowth(annual, false);
+  attachAnnualAnalysis(annual, readTag, comparable);
   calculateGrowth(quarterly, true);
   return {
     annual: annual.slice(-10).reverse(),

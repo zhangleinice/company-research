@@ -426,3 +426,29 @@ it('supports ten or arbitrary annual histories and the oldest opening snapshot w
     ).results.every((r) => r.status === 'READY'),
   ).toBe(true);
 });
+
+it('requires same-filing operating and after-tax reconciliations for historical pretax', () => {
+  const raw = incomeRaw({ op: 100, tax: 20, pretax: 110 });
+  const tax = raw.facts['us-gaap'];
+  const tag =
+    'IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments';
+  const standard =
+    'IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest';
+  tax[tag] = tax[standard];
+  delete tax[standard];
+  const fact = (val: number) => ({
+    units: { USD: [{ ...tax[tag].units.USD[0], val }] },
+  });
+  tax.NonoperatingIncomeExpense = fact(10);
+  tax.NetIncomeLoss = fact(90);
+  const read = () => annualRoicInputs(raw, period, '7372').pretaxIncome;
+  expect(read().value).toBe(110);
+  expect(read().items[0].concept).toBe('us-gaap:' + tag);
+  tax.NetIncomeLoss = fact(89);
+  expect(read().value).toBeNull();
+  tax.NetIncomeLoss = fact(90);
+  tax.NonoperatingIncomeExpense.units.USD[0].accn = '0000000001-26-000002';
+  expect(read().value).toBeNull();
+  tax[standard] = fact(112);
+  expect(read().value).toBe(112);
+});

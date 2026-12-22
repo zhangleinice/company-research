@@ -133,8 +133,13 @@ function capital(
   cik: string | null,
   field: string,
   asOf: string,
+  useAnnualSupplement: boolean,
 ): RoicCapital {
-  const raw = r && isObject(r.sources) ? r.sources.balanceSheetInputs : null;
+  const raw =
+    r && isObject(r.sources)
+      ? ((useAnnualSupplement ? r.sources.annualRoicCapital : undefined) ??
+        r.sources.balanceSheetInputs)
+      : null;
   const c =
     isObject(raw) && raw.version === 2
       ? (raw as unknown as BalanceSheetInputs)
@@ -272,6 +277,7 @@ function resultFor(
     e?.cik ?? null,
     'beginningCapital',
     asOf,
+    !isQuarter,
   );
   if (beginnings.length > 1)
     b.issues = [
@@ -281,7 +287,14 @@ function resultFor(
         '同一年末存在多个资本快照，不能任意选择',
       ),
     ];
-  const c = capital(row, end, e?.cik ?? null, 'endingCapital', asOf);
+  const c = capital(
+    row,
+    end,
+    e?.cik ?? null,
+    'endingCapital',
+    asOf,
+    !isQuarter,
+  );
   const result: InternalResult = {
     policyVersion: ANNUAL_ROIC_POLICY_VERSION,
     fiscalYear: row.fiscalYear,

@@ -1,4 +1,4 @@
-export type SecFormType = '10-K' | '10-Q' | '8-K';
+export type SecFormType = '10-K' | '10-Q' | '8-K' | 'DEF 14A';
 export interface SecFilingReference {
   cik: string;
   accessionNumber: string;
@@ -45,12 +45,15 @@ export function validateFilingReference(f: SecFilingReference) {
     !/^\d{10}$/.test(f.cik) ||
     /^0+$/.test(f.cik) ||
     !/^\d{10}-\d{2}-\d{6}$/.test(f.accessionNumber) ||
-    !['10-K', '10-Q', '8-K'].includes(f.formType) ||
+    !['10-K', '10-Q', '8-K', 'DEF 14A'].includes(f.formType) ||
     !/^[\w.-]{1,200}\.html?$/i.test(f.primaryDocument) ||
     !filingDateValid(f.filingDate) ||
     (f.reportDate !== null &&
-      (!filingDateValid(f.reportDate) || f.reportDate > f.filingDate)) ||
-    (f.formType !== '8-K' && f.reportDate === null) ||
+      (!filingDateValid(f.reportDate) ||
+        (f.formType !== 'DEF 14A' && f.reportDate > f.filingDate))) ||
+    (f.formType !== '8-K' &&
+      f.formType !== 'DEF 14A' &&
+      f.reportDate === null) ||
     f.sourceUrl !== expected
   )
     throw Error('SEC申报身份或来源路径无效');

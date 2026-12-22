@@ -5,14 +5,14 @@ import {
   FinancialTrendChart,
   type TrendSeries,
 } from '../../../components/financial/FinancialTrendChart.js';
-type Selection = 'all' | 'currentRatio' | 'debtToEquity' | 'interestCoverage';
-export function financialRatioSeries(selected: Selection): TrendSeries[] {
+type Selection = 'currentRatio' | 'debtToEquity' | 'interestCoverage';
+export function financialRatioSeries(selected?: Selection): TrendSeries[] {
   const all: TrendSeries[] = [
     { key: 'currentRatio', label: 'Current Ratio', color: '#1677ff' },
     { key: 'debtToEquity', label: 'Debt / Equity', color: '#389e6f' },
     { key: 'interestCoverage', label: 'Interest Coverage', color: '#d89614' },
   ];
-  return selected === 'all' ? all : all.filter((item) => item.key === selected);
+  return !selected ? all : all.filter((item) => item.key === selected);
 }
 export function FinancialRatioChart({
   rows,
@@ -21,7 +21,7 @@ export function FinancialRatioChart({
   rows: FinancialPeriod[];
   mode: FinancialMode;
 }) {
-  const [selected, setSelected] = useState<Selection>('all');
+  const [selected, setSelected] = useState<Selection>('currentRatio');
   const title = 'Financial Ratio Trends · 财务比率趋势';
   return (
     <section className="analysis-chart-panel">
@@ -32,8 +32,7 @@ export function FinancialRatioChart({
             aria-label={title}
             value={selected}
             options={[
-              { label: '全部对比', value: 'all' },
-              ...financialRatioSeries('all').map((item) => ({
+              ...financialRatioSeries().map((item) => ({
                 label: item.label,
                 value: item.key,
               })),

@@ -87,3 +87,32 @@ it('derives Q4 from exact cumulative periods and refuses YTD itself for Q3', () 
   r.periodEnd = '2025-09-30';
   expect(healthRatios(r, b).interestCoverage).toBeNull();
 });
+it('accepts a reconciled pair of debt sources but rejects any missing or mismatched branch', () => {
+  const data = row();
+  const sources = data.sources;
+  const debt = (items: unknown[]) =>
+    healthRatios(
+      {
+        ...data,
+        sources: {
+          ...sources,
+          totalDebt: {
+            method: 'calculated',
+            formula: 'currentDebt+noncurrentDebt',
+            inputs: [{ items: [{ ...fact(10), start: undefined }] }, { items }],
+          },
+        },
+      },
+      null,
+    ).netDebt;
+  const other = { ...fact(40), start: undefined };
+  expect(debt([other])).toBe(-50);
+  expect(debt([])).toBeNull();
+  for (const change of [
+    { accn: 'wrong' },
+    { filed: '2026-01-01' },
+    { unit: 'EUR' },
+    { end: '2023-12-31' },
+  ])
+    expect(debt([{ ...other, ...change }])).toBeNull();
+});

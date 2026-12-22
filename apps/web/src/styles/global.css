@@ -592,33 +592,78 @@ body {
   }
 }
 
-.research-report-markdown {
+.research-report-text {
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.75;
 }
-.research-report-markdown pre {
+
+.proxy-disclosure-scroll {
   overflow-x: auto;
-  padding: 12px;
-  background: #f5f5f5;
-  border-radius: 6px;
-}
-.research-report-markdown table {
-  display: block;
   max-width: 100%;
-  overflow-x: auto;
+}
+.proxy-disclosure {
+  width: 100%;
   border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
 }
-.research-report-markdown th,
-.research-report-markdown td {
-  border: 1px solid #d9d9d9;
-  padding: 6px 12px;
+.proxy-disclosure :is(th, td) {
+  padding: 9px 10px;
+  vertical-align: middle;
+  border-bottom: 1px solid #f0f0f0;
+  text-align: left;
+  white-space: pre-line;
 }
-.research-report-markdown blockquote {
-  margin-left: 0;
-  padding-left: 16px;
-  border-left: 3px solid #d9d9d9;
+.proxy-disclosure th {
+  background: #fafafa;
+  font-weight: 600;
+  color: #262626;
+}
+.proxy-disclosure .proxy-heading {
+  text-align: center;
+  min-width: 5em;
+  max-width: 15em;
+  text-wrap: balance;
+}
+.proxy-disclosure .proxy-blank {
+  padding: 0;
+  border: none;
+  width: 0;
+  line-height: 0;
+}
+.proxy-disclosure th:has([aria-description]) {
+  cursor: help;
+}
+.proxy-disclosure th small {
+  display: block;
+  white-space: nowrap;
+  font-weight: 400;
   color: #595959;
 }
-.research-report-markdown img {
-  max-width: 100%;
+.proxy-disclosure .proxy-name {
+  min-width: 12em;
+  max-width: 19em;
+}
+.proxy-disclosure .proxy-position {
+  margin-top: 3px;
+  color: #595959;
+  font-size: 13px;
+}
+.proxy-disclosure .proxy-number {
+  text-align: right;
+  white-space: nowrap;
+}
+.proxy-disclosure .proxy-text {
+  min-width: 10em;
+  overflow-wrap: anywhere;
+}
+.proxy-disclosure .proxy-note {
+  padding-inline: 1px;
+  white-space: nowrap;
+  font-size: 12px;
+  color: #595959;
+}
+.proxy-disclosure tr:hover td {
+  background: #fafafa;
 }

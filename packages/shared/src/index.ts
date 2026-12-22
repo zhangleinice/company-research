@@ -140,7 +140,28 @@ export interface AnnualCapitalAllocation {
   payoutRatio: AllocationValue;
   buybackToFcf: AllocationValue;
 }
+export type GrowthMetric = 'revenue' | 'netIncome';
+export type ExpenseMetric =
+  'costOfRevenue' | 'sga' | 'researchAndDevelopment' | 'otherOperatingExpenses';
+export type StatementMetric =
+  GrowthMetric | ExpenseMetric | 'grossProfit' | 'operatingIncome';
+export interface AnnualAnalysis {
+  growth: Record<
+    GrowthMetric,
+    Record<
+      3 | 5 | 10,
+      { value: number | null; baseEnd: string | null; reason: string }
+    >
+  >;
+  incomeStatement: Record<
+    StatementMetric,
+    { amount: number | null; percent: number | null; source: string }
+  >;
+}
 export type FinancialPeriod = Record<FinancialMetric, number | null> & {
+  annualAnalysis?: AnnualAnalysis;
+  /** Annual detail only. Missing provenance does not establish consolidated scope. */
+  roaScope?: 'matched' | 'parent_reference' | 'unconfirmed';
   /** Read-only derivatives of existing annual cache values and SEC provenance. */
   capitalAllocation?: AnnualCapitalAllocation;
   /** Derived by the API from cached same-period inputs; not a separate database column. */
@@ -251,7 +272,8 @@ export interface AiResearchState {
   cached?: boolean;
 }
 
-export type UpdateStage = 'financials' | 'filing' | 'business' | 'management';
+export type UpdateStage =
+  'proxy' | 'financials' | 'filing' | 'business' | 'management';
 export interface ResearchUpdateJob {
   kind: 'annualResearch' | 'quarterlyResearch' | 'materialEvents';
   accessionNumber: string;
@@ -270,14 +292,15 @@ export interface CompanyUpdateProgress {
   mode: 'FULL' | 'INITIAL';
   orchestrationVersion?: 'filing-incremental-v1';
   research?: ResearchUpdateJob[];
-  stages: Record<
-    UpdateStage,
-    {
-      status: 'PENDING' | 'RUNNING' | 'SUCCESS' | 'FAILED' | 'SKIPPED';
-      error?: string;
-      updatedAt?: string;
-    }
+  stages: { proxy?: UpdateStageProgress } & Record<
+    Exclude<UpdateStage, 'proxy'>,
+    UpdateStageProgress
   >;
+}
+interface UpdateStageProgress {
+  status: 'PENDING' | 'RUNNING' | 'SUCCESS' | 'FAILED' | 'SKIPPED';
+  error?: string;
+  updatedAt?: string;
 }
 export interface CompanyUpdateState {
   status: 'IDLE' | 'QUEUED' | 'GENERATING' | 'READY' | 'PARTIAL' | 'FAILED';
@@ -394,3 +417,4 @@ export * from './research-reports.js';
 export * from './annual-research.js';
 export * from './quarterly-research.js';
 export * from './material-events.js';
+export * from './proxy-statement.js';

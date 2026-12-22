@@ -53,56 +53,52 @@ dbTest(
       const path = '/api/companies/0000000001/research-report';
       const http = () => request(app!.getHttpServer());
       expect((await http().get(path).expect(200)).body.report).toBeNull();
-      const first = (
-        await http()
-          .put(path)
-          .send({ content: '# One\n\n| A | B |\n| - | - |\n| 1 | 2 |' })
-          .expect(200)
-      ).body.report;
-      const second = (
-        await http().put(path).send({ content: 'edited' }).expect(200)
-      ).body.report;
-      expect(second.id).toBe(first.id);
-      expect(second.createdAt).toBe(first.createdAt);
+      const save = (section: string, content: string) =>
+        http().put(path).send({ section, content }).expect(200);
+      const [one, two] = await Promise.all([
+        save('businessModel', 'one'),
+        save('financialAnalysis', 'two'),
+      ]);
+      expect(one.body.report.id).toBe(two.body.report.id);
+      const first = (await http().get(path)).body.report;
+      expect(first.sections.businessModel.content).toBe('one');
+      expect(first.sections.financialAnalysis.content).toBe('two');
+      await save('businessModel', 'edited');
+      const cleared = (await save('businessModel', '')).body.report;
+      expect(cleared.sections.financialAnalysis).toEqual(
+        first.sections.financialAnalysis,
+      );
+      expect(cleared.createdAt).toBe(first.createdAt);
       expect(await db.researchReport.count()).toBe(1);
-      await http()
-        .get('/api/companies/0000000002/research-report')
-        .expect(200, {
-          cik: '0000000002',
-          companyId: (
-            await db.company.findUniqueOrThrow({ where: { cik: '0000000002' } })
-          ).id,
-          report: null,
-        });
-      await http()
-        .put('/api/companies/0000000002/research-report')
-        .send({ content: 'two' })
-        .expect(200);
-      await http().put(path).send({ content: null }).expect(400);
-      expect((await http().get(path)).body.report.content).toBe('edited');
-      await http().put(path).send({ content: '' }).expect(200);
-      await app.close();
-      app = await application();
-      expect((await http().get(path).expect(200)).body.report.content).toBe('');
-      expect(
-        (
-          await http()
-            .get('/api/companies/0000000002/research-report')
-            .expect(200)
-        ).body.report.content,
-      ).toBe('two');
-      // Financial/AI updates only touch their own tables; report ownership is independent.
+      const other = '/api/companies/0000000002/research-report';
+      expect((await http().get(other)).body.report).toBeNull();
       const company = await db.company.findUniqueOrThrow({
         where: { cik: '0000000002' },
       });
+      const legacy = '# Original\n\n| A | B |\n| - | - |\n| 1 | 2 |';
+      await db.researchReport.create({
+        data: { companyId: company.id, content: legacy },
+      });
+      expect((await http().get(other)).body.report.content).toBe(legacy);
+      await http()
+        .put(other)
+        .send({ section: 'valuation', content: '  note\n\nline 2' })
+        .expect(200);
+      await http().put(other).send({ content: 'replace' }).expect(400);
+      await app.close();
+      app = await application();
+      const reloaded = (await http().get(path)).body.report;
+      expect(reloaded.sections.businessModel.content).toBe('');
+      expect(reloaded.sections.financialAnalysis.content).toBe('two');
+      expect(reloaded.sections.valuation.content).toBe('');
+      const preserved = (await http().get(other)).body.report;
+      expect(preserved.content).toBe(legacy);
+      expect(preserved.sections.valuation.content).toBe('  note\n\nline 2');
       await db.company.update({
         where: { id: company.id },
         data: { financialStatus: 'READY', lastFetchedAt: new Date() },
       });
-      expect(
-        (await http().get('/api/companies/0000000002/research-report')).body
-          .report.content,
-      ).toBe('two');
+      expect((await http().get(other)).body.report).toEqual(preserved);
       const attemptedDeletion = db.company.delete({
         where: { id: company.id },
       });
