@@ -1,6 +1,6 @@
 # V2 技术设计文档（TDD）
 
-本文按模块增补。本版记录已实现的 [PRD-V2 §3 竞争优势](PRD-V2.md)，沿用 [V1 PRD](PRD.md) 的财务口径和 [V1 TDD](TDD.md) 的数据链路。§1–8 记录竞争优势的实现与验收基线。§9 按 [PRD-V2 §4 财务分析](PRD-V2.md#4-financial-analysis--财务分析) 记录已实现的财务分析模块。§10 记录管理层实现及统一更新的任务范围。
+本文按模块增补。本版记录已实现的 [PRD-V2 §3 竞争优势](PRD-V2.md)，沿用 [V1 PRD](PRD.md) 的财务口径和 [V1 TDD](TDD.md) 的数据链路。§1–8 记录竞争优势的实现与验收基线。§9 按 [PRD-V2 §4 财务分析](PRD-V2.md#4-financial-analysis--财务分析) 记录已实现的财务分析模块。§10 记录管理层实现及统一更新的任务范围。§11 记录研究报告。§12 为估值完整重构的待审设计，以 [PRD-V2 §7](PRD-V2.md) 为准，尚未实施。
 
 ## 1. 设计边界与总体方案
 
@@ -11,7 +11,7 @@
 | 已知限制 | 有数值不代表范围已核准。ROA 使用归母利润时须标明参考口径。ROIC 可以整条曲线缺失，仍显示指标名称和原因。 |
 | 年度 ROIC | 沿用融资端公式，补充历史申报、债务和流动投资核准。冲突未解时保留缺失。 |
 
-本期调整 ROA 分子选择与展示、年度 ROIC 输入归一化，不改平均总资产公式、数据库结构、估值政策或 FULL 编排，不增加研究任务、数据源、付费调用或独立缓存。模块不判断企业是否拥有护城河，不计算 WACC 差额。
+竞争优势阶段调整 ROA 分子选择与展示、年度 ROIC 输入归一化，不改平均总资产公式、数据库结构、估值政策或 FULL 编排，不增加研究任务、数据源、付费调用或独立缓存。模块不判断企业是否拥有护城河，不计算 WACC 差额。
 
 ### 1.1 数据链路
 
@@ -531,3 +531,369 @@ MSFT 薪酬附注另含三张说明表。解析器升级后从同一份压缩原
 | 更新边界 | 不依赖财务 revision、估值参数或 AI。切 Tab 保持挂载，刷新重新读取已保存内容。FULL 不写报告 |
 
 验收使用隔离 PostgreSQL schema、HTTP 和前端测试，覆盖旧数据、并发首次保存、分区更新与清空、取消、失败、跨公司隔离、刷新恢复及财务更新互不覆盖。
+
+## 12. 估值（Valuation）技术设计
+
+**状态：待审核，未开发。** 对应 [PRD-V2](PRD-V2.md) §7、§9.2 和 §10.1。下文的接口、模型和文件划分均为拟议方案，标为“现有”的部分除外。对象为一般非金融持续经营企业，美元名义现金流，FCFF 与 WACC 匹配。六个一级 Tab 的顺序不变。
+
+### 12.1 重构边界与依赖
+
+重建估值页面、参数、模型、计算流程及保存机制。V1 的五年 FCFF 外推、OCF 回退、行业 WACC 默认值、末年 FCFF 外推终值、七项默认调整和固定安全边际表均不作为 V2 的计算前提。保留经过核对的事实、来源、计算原语及测试样本。
+
+| 现有位置 | 依赖与处理 |
+|---|---|
+| [公司服务](../apps/api/src/modules/company/company.service.ts)、[基期](../apps/api/src/modules/valuation/baseline.ts) | FULL 共用 Submissions、CompanyFacts 和原文补充结果。保留 `valuationBaseline`、`ValuationCache` 及其失败保护，先把 V2 所需事实读出，不把个人参数写进这里 |
+| [估值控制器](../apps/api/src/modules/valuation/valuation.module.ts)、[年度 ROIC](../apps/api/src/modules/financials/annual-roic.ts) | 竞争优势仍从 `GET /api/companies/:ticker/valuation/quality` 读取 `annualRoic.results`。保留路径、单位、原因及期初资本快照 |
+| [财务健康](../apps/api/src/modules/financials/health-ratios.ts)、[年度分析](../apps/api/src/modules/financials/annual-analysis.ts) | 利息保障倍数依赖缓存中的同期间利息事实，保留原输入和净债务政策。复用年度研发、营收增长和可比 CAGR，不改变其他模块的报表口径 |
+| [申报缓存](../apps/api/src/modules/sec/sec-filings.service.ts)、[收入明细](../apps/api/src/modules/revenue/revenue.service.ts) | 复用已校验身份、hash、上下文与分部原表。管理层资本配置、DEF 14A、年度 AI、财务更新、研究报告及收藏均不依赖新估值写入 |
+| [共享 DCF](../packages/shared/src/dcf.ts)、[旧估值页](../apps/web/src/pages/CompanyDetail/Valuation/index.tsx) | `ValuationFact` 仍被质量、营运资本和桥接契约引用。先保护共享类型及导出，再考虑退役专属 DCF、PE/PEG、旧安全边际组件、`simple-inputs` 和 `multiple-inputs` 等无调用方路径 |
+
+```mermaid
+flowchart TD
+  F[财务快照] --> B[基期与会计调整]
+  B --> P[三选一预测]
+  F --> S[各类实际在外股数]
+  Q[手动股价及日期] --> E[股权市值 E]
+  S --> E
+  F --> D[融资债务与 Kd]
+  R[宏观与行业参考] --> D
+  R --> W[Beta、Ke 与 WACC]
+  D --> W
+  E --> W
+  P --> T[稳定期与终值]
+  W --> T
+  P --> V[经营资产现值]
+  W --> V
+  T --> V
+  V --> C[八项调整]
+  D --> C
+  C --> I[稀释与每股价值]
+  S --> I
+  I --> M[安全边际]
+  Q --> M
+```
+
+页面顺序按 PRD，内部按依赖计算。宏观与行业参考可由个人采用值替代。图中每条路径单独判断完整性，缺 WACC 不影响现金流预测，缺历史再投资率不否定明确的未来假设。图中 E 始终来自手填价格和实际在外股数，不反向使用 DCF 内在价值。
+
+### 12.2 数据契约与归一化
+
+拟在 `packages/shared/src/valuation-v2/` 定义无框架依赖的契约及纯计算函数。后端负责事实选择、历史核准和单位归一化，前端调用同一套函数预览，保存时服务端用相同版本复算。禁止用展示文本反推计算值。
+
+| 契约 | 关键字段与约束 |
+|---|---|
+| `Source` | `id, kind, cik, accession, form, filed, concept, context, start/end 或 asOf, unit, url`。原文补充保留文件 hash、表格/附注位置。外部参考保存提供方、工作表、列、版本日、观测日、获取时间及校验摘要。人工来源标明依据和日期 |
+| `Fact<T>` | `value: T 或 null, status, reason, sourceIds[], policyVersion`。区分已核准、仅供参考、缓存缺字段、未取得披露、范围冲突、不适用、缺少计算条件。只有已审阅对应披露才标记未披露。合计保留输入引用及取数方式 |
+| `Assumption<T>` | `reference, mode, manualValue, effectiveValue, basis`。自动、手动、确认无需调整和不适用互斥。手动值只改变本估值，取消覆盖恢复当前快照参考。未经核准的参考不自动成为采用值 |
+| `ValuationInputs` | `base, adjustments, forecast, prices, targetClass, capital, stable, bridge, dilution, requiredMargin`。模型、Beta、Kd、D 和稀释方式使用带方法标识的互斥结构，非激活分支不参与计算 |
+| `StepResult<T>` | `status, value, issues[]`。问题含字段路径、原因、阻断范围和提示级别。可计算、待输入、不适用、无效分别呈现。单步无效立即清空依赖结果，已保存快照另存不变 |
+| `ValuationResult` | 调整对账、逐年预测、资本成本分解、稳定期、逐年折现、八项桥接、稀释分母、每股价值及两项安全边际结果。记录输入引用与公式版本 |
+
+原始 USD、shares、百分数等保留源单位。计算层统一百万美元、百万股、美元/股和小数比率。`annualRoic` 已为小数，报表百分数、CAGR、DGS10 等按来源单位转换一次。拒绝空串转零、非有限数和跨币种直接相加。只在展示时舍入，百分比表头统一标注单位。`null` 不参与求和，真实零保留来源。假设可补足依赖，但不改变历史有效样本数。
+
+### 12.3 基期、历史与原始事实
+
+1. 按公司 CIK 和估值信息截止日选已申报的有效 10-K、10-Q，以及范围核准的修订版本。优先使用 [SEC CompanyFacts](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) 的合并 USD 事实。同期间多值冲突、维度冲突或重述范围不清时不跨版本拼接。原始 Inline XBRL 只补充同一申报下可定位的事实，检查 context、单位、符号、scale 和舍入精度。
+2. 最新报告是完整财年时直接采用 FY。否则沿用 `FY + 当年累计 − 上年可比累计`，当期及比较期优先取同一份季报，核对起止日、财年边界和 52/53 周差异。不可将累计当独季。收入与 EBIT 任一不可用或期间不一致时共同回退至最近可核准完整财年，明示期间及原因。没有可靠基期时保留缺失，个人补入须明示完整期间和范围。
+3. 额外调整的流量必须同基期，余额采用对应时点，绝不差分为 TTM。股数和价格另记各自时点。十年历史按真实完整财年对齐，保留空项。十年 CAGR 需十一年端点及连续可比区间，优先取财务分析已核准结果。平均值按单指标有效样本计算，显示样本数，零样本返回空。
+
+以下标签除注明外均为 `us-gaap`，属于候选，不能仅按名称自动相加。
+
+| 输入 | 标签及取数规则 |
+|---|---|
+| 收入、EBIT | `RevenueFromContractWithCustomerExcludingAssessedTax`、`Revenues`、`SalesRevenueNet` 取同范围备选项；`OperatingIncomeLoss`，不用税前利润加利息。收入正时 `Margin = EBIT / Revenue`。正常化仅提供十年 EBIT 及有效平均，不自动取代基期 |
+| 税 | `IncomeTaxExpenseBenefit` 与 [税前利润候选](../apps/api/src/modules/financials/annual-roic-inputs.ts) 中 `IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest` 等同期间匹配。税前利润正且比率在 [0,1] 内才作历史 NOPAT 参考 |
+| 研发 | `ResearchAndDevelopmentExpense`，复用 `sources.annualAnalysis.expenses.researchAndDevelopment`。未单列、合并于其他费用或历史断档均不补零 |
+| 租赁 | `OperatingLeaseCost`、`OperatingLeaseRightOfUseAsset`、`OperatingLeaseLiability` 或同范围 `Current` 与 `Noncurrent` 分项。查附注核实新增使用权资产、费用构成、利息与摊减，不能将租赁现金支付额直接当作折旧 |
+| 资本支出、D&A | `PaymentsToAcquirePropertyPlantAndEquipment` 取正的现金支出。复用 [D&A](../apps/api/src/modules/financials/depreciation-amortization.ts)，优先 `DepreciationDepletionAndAmortization` 或 `DepreciationAndAmortization`，否则用完整互斥的 `Depreciation` 与 `AmortizationOfIntangibleAssets`。附注舍入保留精度声明，拒绝含 Other 的混合数 |
+| 利息 | `InterestExpenseNonoperating`、`InterestExpense`，`InterestExpenseDebt` 仅在证明覆盖全部目标融资范围时用。按年保留同期间毛利息及来源，单独组装 TTM。不用现金付息、净额或历史平均利率替代 |
+
+### 12.4 会计调整与历史再投资
+
+#### 12.4.1 调整顺序和税务
+
+三项独立开关默认关闭。先确定原始 EBIT 或用户正常化 EBIT，再加尚未包含的研发和租赁重分类。记录正常化已覆盖项目，重叠时不重复调整利润，仍要补齐资本、税额和再投资。区分历史有效税率、预测经营税率、可实现利息税盾率、稳定税率，均以 [0,1] 小数表示。
+
+设正常化后、重分类前的经营利润为 `B`，税额为不含融资税盾的经营税。基准正利润默认按采用的经营税率计算，亏损不自动确认税收收益。若正常化已含某项调整，须还原可比税基或由用户确认经营税额。下列公式假定尚未重分类。
+
+```text
+X = R&D 当期费用 − 研发摊销
+Y = 可重分类的经营租赁费用 − 同范围租赁折旧
+Adjusted EBIT = B + X + Y
+Adjusted NOPAT = Adjusted EBIT − OperatingTaxes
+Adjusted Net CapEx = 同范围原 Net CapEx + X + 新增租赁资本投入 − 租赁折旧
+FCFF = Adjusted NOPAT − Adjusted Net CapEx − ΔNWC
+```
+
+- **研发**。仅改变会计分类时沿用调整前经营税款。正税基且无其他差异时，按调整后 EBIT 乘税率得到的税额须减 `X × T`，等价于保留原税基。若跨亏损边界直接从原税基计算。实际税法扣除期不同且无法核实时用明确税额假设，不杜撰递延税。单独重分类必须使 NOPAT 和净再投资同增 X，基期 FCFF 不变。
+- **经营租赁**。融资化时把可抵扣融资利息产生的税盾从经营税中剥离，仅在 Kd 税后化时体现一次。若原税款含该税盾，经营税加回可实现的利息税盾。仅当 Y 与同范围利息已勾稽且可全额抵扣时才可用 `Y × T` 近似。折旧税基、扣除或租赁激励不清时须确认不含融资税盾的税额，否则不能完成该调整。
+- **预测**。以上为基期及历史调整对账。预测采用调整后经营利润口径下的有效经营税假设，增长模型的再投资已含相应投入，不再单独扣一轮研发、租赁或基期净资本支出。显性税率不机械继承报表税率。
+
+#### 12.4.2 研发资产与经营租赁
+
+研发按投入后下一年度开始、零残值、直线摊销。`L` 为正整数，`R(t)` 为当期完整十二个月投入。
+
+```text
+Amort(t) = Σ[i=1..L] R(t−i) / L
+Asset(t) = Σ[i=0..L−1] R(t−i) × (1−i/L)
+Asset(t) − Asset(t−1) = R(t) − Amort(t)
+```
+
+需要当期及前 L 个连续可比年度。TTM 以同一财季截止点向前滚动，不能叠加与 TTM 重叠的 FY。窗口不全允许补齐缺项或提供有依据的期初、期末资产及摊销并勾稽，否则跳过。投入资本两端分别加未摊销资产。若费用已包含会计资本化部分，只处理实际费用化余额。
+
+经营租赁关闭时保留租金费用和原融资债务。开启须同时取得或明确估计下列数据。
+
+| 环节 | 必要对账 |
+|---|---|
+| 利润与税 | 只重分类对应租约的租金，排除不属于资本化范围的短期、可变及服务费用。确认折旧、融资利息和税务，不能用全部租金代替利息 |
+| 再投资 | 新增租赁使用权投入减相关折旧。已计入 CapEx、非现金新增或 D&A 的部分先排重。期末减期初余额包含重估、终止、汇率等，不直接当新增 |
+| 资本与债务 | 融资端期初、期末各加入尚未包含的经营租赁债务。已入表使用权资产仅作勾稽，不再叠加。同步更新 D、保障倍数利息、债务期限口径及桥接。若 D 为手动值，须确认已含所选租约 |
+| 失败 | 金额不全或冲突时保留原事实及缺口。开启状态下阻断受影响结果，允许人工补充或关闭，不把部分调整发布为完整结果 |
+
+#### 12.4.3 非现金营运资本、资本回报与参考比率
+
+- `Net CapEx = 同范围资本投入 − D&A`。现金 PP&E 与完整折旧范围逐项核对，融资租赁取得资产等非现金新增只计一次。若包含无形资产摊销，核对相应投资范围，避免重复扣研发。范围不符时展示分项，净额只作未核准参考。真实负净额保留。
+- `NWC = 非现金经营流动资产 − 无息经营流动负债`。优先复用 [营运资本项目](../apps/api/src/modules/financials/operating-working-capital.ts) 的现金影响，`ΔNWC = −Σ合格现金影响`。`IncreaseDecreaseInAccountsReceivable`、`IncreaseDecreaseInInventories` 等资产增加为占款，`IncreaseDecreaseInAccountsPayable`、`IncreaseDecreaseInContractWithCustomerLiability` 等负债增加为资金来源。其他应收、预付、应计、递延项目仅在经营范围可分时采用。合计与分项互斥。
+- 排除现金、证券、融资及租赁债务、税项、资本支出应付、收购和另行计价的负债。余额法只作勾稽，先排除汇率、重分类及非现金变动。保留混合项和已识别小计，不使用含 `ΔRevenue × 2%` 的 V1 `partialValue` 冒充完整 ΔNWC。
+- 必要经营现金留在经营资本内，桥接仅加可独立计价现金。首版不单列未来经营现金增量。模型一、二的预期总再投资率及模型三的资本效率须反映实际资金需求。若现金需求重大，标明历史非现金比率的局限，由用户调整预测假设，不自动加回全部现金。
+- `Reinvestment = Net CapEx + ΔNWC`，`b = Reinvestment / NOPAT`。缺项只展示可用分项，NOPAT 非正时不推导 b。营收 YoY、3Y/5Y/10Y CAGR 沿用 §9 可比性规则，历史 `Sales/Capital = Revenue / 同期末正投入资本`，与未来增量效率分开。
+
+| 资本回报 | 使用规则 |
+|---|---|
+| 历史报表 ROIC | §2 年度核准函数。合并权益加含融资租赁的融资债务，扣现金与核准流动投资，保留长期投资和商誉。采用期初期末平均资本，原值和缺失原因不变 |
+| 本次调整后 ROIC | 两端分别取合并账面权益 + 核准账面融资债务 + 未含租赁负债 + 研发资产 − 已独立计价资产在资本中对应的账面额。只移除原先包含的部分，不从历史 IC 再减同项。用匹配的调整后 NOPAT 除以正的平均资本。不得用市场 D 替代历史账面债务，时点缺失只阻断该参考 |
+| 预测回报 | 模型一为新增投资 ROIC，模型二为整体资本效率路径，稳定 ROIC 为长期增量假设。用户独立确认，不把历史有效平均或缺失当作预测值 |
+
+### 12.5 自由现金流预测
+
+`t=0` 为已选基期，`t=1…n` 为随后连续的年度区间，n 为正整数，不固定五年。`T` 为显性经营税率。统一输出年度、适用的收入、利润率、增长分解、EBIT、经营税、NOPAT、再投资和 FCFF。模型未预测的项目留空。金额允许负值。
+
+```text
+NOPAT(t) = EBIT(t) − OperatingTaxes(t)
+FCFF(t) = NOPAT(t) − Reinvestment(t)
+```
+
+| 模型 | 输入及递推 | 条件与时点 |
+|---|---|---|
+| 基本面增长 | 固定 b、未来新增投资回报 r。`g = b × r`，`EBIT(t) = EBIT(t−1) × (1+g)`，`Reinvestment(t) = b × NOPAT(t)` | 基期经营利润、可比 NOPAT 和新增回报为正。第一年增长隐含基期已按 b 投入，不再扣一次基期投入。第 t 年扣款支持 t+1 年 |
+| 效率提升 | `r(t) = r0 + (target−r0) × t/n`。`g(t) = b × r(t) + (r(t)−r(t−1))/r(t−1)`。按该 g 更新 EBIT，再投资同上 | r0、目标及路径均正，基期可盈利，固定税率。分别返回投资和效率贡献，允许下降。分母接近零提示敏感性，不任意截断或替换 |
+| 营收与营业利润率 | 固定收入增速 h、目标利润率 M、增量销售资本比 k。`Revenue(t) = Revenue(t−1) × (1+h)`，`margin(t) = margin0 + (M−margin0) × t/n`，`EBIT(t) = Revenue(t) × margin(t)`，`Reinvestment(t) = ΔRevenue(t)/k` | 基期收入与 k 正，收入路径有效。以当年增收匹配当年新增资本的简化约定，不再叠加 b 或增长贡献。负增收隐含的资本回收须明确确认，未确认则该年再投资及下游缺失 |
+
+前两种模型按恒定可比经营税率增长，`NOPAT(t) = EBIT(t) × (1−T)`。基期税款特殊时单列基期与首年税率变化。效率模型的增长分解对应 `NOPAT(t) = r(t) × IC(t−1)` 和 `IC(t−1) = IC(t−2) + b × NOPAT(t−1)`，不能声称使用平均资本的历史序列必然满足此等式。跨零、非正资本或收益率路径不适用时提示选择模型三，不自动换模型。
+
+模型三允许亏损和转盈。默认 `OperatingTaxes(t) = max(EBIT(t), 0) × T`，税损使用不明时提示未建模，用户可对有明确依据的税额作假设并记录适用期间。不自动产生负税收益，不开发税损结转引擎。固定预测参数与稳定阶段独立。末年投入影响稳定首年的经营能力，衔接检查见 §12.8。
+
+### 12.6 外部参考与手动股价
+
+#### 12.6.1 来源、版本和更新
+
+只接入下列宏观与行业资料。复用 [行业参考维护脚本](../scripts/maintenance/update-industry-wacc.cjs) 的下载、表头识别、日期、校验摘要及本地 JSON 发布方式。新增参考集与旧行业 WACC 分开，旧 WACC 不作公司折现率回退。
+
+| 参考集 | 公开来源及选择规则 | 更新与失效 |
+|---|---|---|
+| 美元 Rf | [FRED DGS10 CSV](https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10)，读取 `observation_date,DGS10`。取不晚于估值日的最近已发布有效观察，百分数除以 100，空白或点号跳过 | 交易日级，保留实际观察日，休市不插值。公开 CSV 无需 Key，若改正式 API 按其授权在后端配置 |
+| 成熟市场隐含 ERP | [月度工作簿](https://www.stern.nyu.edu/`adamodar/pc/implprem/ERPbymonth.xlsx) 的 `Historical ERP`。使用与美国 T.Bond 基准一致的 `ERP (T12m)`，不混用调整无风险率列、平滑列或国家总 ERP | 月度，按已发布完整观察行。保存原表利率基准和日期，若定义变化或不能确认匹配则只列候选，不自动采用 |
+| 国家风险 | [国家风险表](https://www.stern.nyu.edu/`adamodar/pc/datasets/ctryprem.xlsx) 的 `ERPs by country`，仅取独立国家风险溢价，区分总 ERP 和主权违约利差 | 按发布版本。结合经营暴露由用户确认公司增量，注册地或地域收入不可强制代入 |
+| 行业 Beta | [美国行业 Beta](https://www.stern.nyu.edu/`adamodar/pc/datasets/betas.xls) 的 `Industry Averages`，按行业名、样本数、Beta 列名、现金处理方式读取 | 年度为主，禁止用全市场行填补行业缺失 |
+| 评级与利差 | [覆盖倍数及违约利差表](https://pages.stern.nyu.edu/`adamodar/New_Home_Page/datafile/ratings.html)，提取企业类别、上下界、评级、利差及分析日期 | 按版本核对非金融企业适用范围。拒绝区间重叠、错列及百分数误读；边界不明或无匹配不得猜档 |
+
+按 [Damodaran 数据使用说明](https://pages.stern.nyu.edu/`adamodar/New_Home_Page/datahistory.html) 保存来源，不假定公开下载等于任意再分发许可。按参考集显式维护，无后台定时任务。更新先校验格式、单位、版本时间、唯一键及完整性，再原子替换有效集。按集和版本合并重复请求，失败或源结构变化保留带日期的旧集和错误状态。超过预期发布周期标记待核实，旧数据只能经确认采用。按估值日过滤未来发布资料，无法确定当时可见性时提示，不声称历史回测。无可用集时允许用户输入带来源的值。
+
+#### 12.6.2 股数、价格与股权市值
+
+- 从申报封面按 `dei:EntityCommonStockSharesOutstanding` 的实际统计日期和类别维度识别。以最新完整同日股类组为先，合计与分项勾稽后择一。无可靠封面时查 `us-gaap:CommonStockSharesOutstanding` 的实际期末事实并明示时点，不读旧 `references.shares` 的加权稀释回退。禁止将库存股、已发行总数或年度均股混进分母。
+- `prices[classId] = { price, priceDate, currency: USD, kind: manual 或 estimate, basis }`。仅用户填写，价格正且有限，日期有效且不晚于估值日，股类键在公司内唯一。按股类记录 SEC 股数、来源日期、拆股调整因子及依据。价格与股数跨拆股时只调整一次至同基准，无法勾稽则不合并。不同日期的股数和价格分别展示，避免使用价格日之后才披露的股数冒充当时已知事实。
+- `E = Σ(price_i × shares_i)`。需要所有适用类别同日、同币种的价格和有效股数，未上市类别可手填有依据的估计价。不得复制目标股价格补空，不因多代码同属一个 CIK 重复累计市值。缺价或缺股数则 E 缺失，不以账面权益、估值结果或稀释后股数替代。目标类别只引用 `prices[targetClass]`，不另设安全边际价格字段。
+- 本期没有第三方股票行情适配器、报价接口、历史收益序列、行情密钥、自动 Regression Beta 或相应更新任务。手动 Beta 接受个人已取得的结果。后续才评估行情授权及五年月度总回报回归，详见 PRD §10.1。
+
+### 12.7 公司资本成本
+
+#### 12.7.1 融资债务和 Kd
+
+从 [资产负债表输入](../apps/api/src/modules/financials/balance-sheet-inputs.ts)、[债务披露](../apps/api/src/modules/financials/debt-disclosure.ts) 和 [桥接参考](../apps/api/src/modules/valuation/equity-bridge-references.ts) 取得同一时点及申报范围的 `financingDebt`。先用已核准含融资租赁的完整合计，再用互斥完整分项，必要时以原表和附注勾稽。
+
+- `ShortTermBorrowings`、`CommercialPaper`、`NotesAndLoansPayable` 可能包含彼此或到期债务。`LongTermDebtCurrent` 与 `LongTermDebtNoncurrent` 不能再次叠加长期债务总额。检查 `LongTermDebtAndCapitalLeaseObligations` 等含租赁范围，`FinanceLeaseLiability` 或完整流动、非流动分项只补尚未包含的部分。待售债务、重分类冲突继续待核准，不用 `totalDebt` 或总负债替代。
+- 按 §12.4 选择经营租赁范围。利息、债务、期限和偿债覆盖倍数都应匹配。税前 Kd 代表当前边际融资成本，禁止以历史利息除账面债务推断。
+- **直接 YTM**。用户填写同币种代表性长期债券的到期收益率、日期及依据，`Kd = YTM`，不再加 Rf 或违约利差。
+- **实际评级**。用户输入有效评级、机构、评级对象与日期。确认发行人/债项、长短期及符号映射后读取适用利差，`Kd = Rf + spread`。不自动获取企业评级。
+- **合成评级**。`ICR = 匹配 EBIT / 同期总利息费用`，用未舍入数值按公开区间及开闭边界匹配适用表，`Kd = Rf + spread`。保留表类、版本和采用利差。没有匹配企业类别、分母非正或缺利息时不推导评级，允许改选其他方式。国家股权风险不直接作为债务利差。
+- `KdAfterTax = Kd × (1−Tshield)`。仅计可实际利用的税盾，亏损或抵扣限制时须确认有效税盾率。真实无债务且已核准时跳过 Kd，未知债务不能视为零。
+
+| D 方法 | 计算与限制 |
+|---|---|
+| 账面近似（默认） | 采用核准账面融资债务和已启用的增量租赁债务，注明近似。缺失时不自动切方法 |
+| 综合债券折现 | 取同范围年度利息 I、账面本金 B、税前 k=Kd、加权平均剩余年限 m>0。`D = I × [1−(1+k)^(-m)]/k + B/(1+k)^m`。k=0 用 `I×m+B`。整数年与 PRD 年末付息求和等价，小数年按同一年金因子连续延伸并注明近似，不取整为预测年限。须有期末余额和剩余期限，不能将发行期限当作剩余期限。期限缺失可人工填写 |
+| 直接输入 | 手动确认非负市场债务金额、时点、来源与租赁范围。零值必须有无债务依据，不升级历史报表核准状态 |
+
+#### 12.7.2 Beta、Ke 与权重
+
+```text
+BetaU_business = Σ(weight_i × BetaU_i)
+BetaL = BetaU_business × [1 + (1−Tshield) × D/E]
+Ke = Rf + BetaL × ERP + CRP_company
+We = E/(D+E)    Wd = D/(D+E)
+WACC = Ke × We + KdAfterTax × Wd
+```
+
+1. 手动方式直接采用有杠杆 Beta，不再加杠杆。Bottom-up 由用户选择各业务及行业。优先同批 `Unlevered beta corrected for cash`，对应独立计价非经营现金后的经营风险。已去杠杆不再除一次，已剔除现金不再调整。若只有普通无杠杆列，须整组同口径且经确认现金影响可忽略，否则保留缺失或手填。只有行业有杠杆值时，`BetaU = BetaL/[1+(1−T行业)×D行业/E行业]` 仅在行业资本结构、税率和现金范围已匹配时可用。不得用公司杠杆代替行业杠杆。
+2. 业务价值权重优先。可引用同期互斥分部收入除以匹配总额作为近似，排除合计行、重叠产品与区域维度，处理抵销。用户确认每行权重，非负且合计 1，不静默归一化。地域表不自动映射业务行业。
+3. 公司再加杠杆使用同一 D/E、近似零债务 Beta 和适用税盾。按 PRD 使用总股权市值与融资债务，不再从 E 或 D 机械扣一次现金。大额非经营资产会使公司总杠杆偏离经营杠杆，标记近似，必要时采用手动 Beta。CRP 默认关闭，仅加入未被 ERP 覆盖的额外敞口。
+4. 先解 E、利差和 Kd，再解 D、Beta、Ke 及权重。要求 E>0、D≥0、权重合计 1、利率有限、折现底数为正。确认 D=0 时 `WACC=Ke`，不计算空 Kd 乘零。重大优先股导致两类权重不适用时显示阻断原因，不能以桥接扣除替代资本成本核准，不新增第三类资本模型。
+
+### 12.8 稳定期和经营资产价值
+
+显性期固定 WACC，稳定期可联动沿用，或用同一纯函数另算。独立方式采用确认的稳定 Beta、Kd、税盾和目标债务权重，权益权重为余数。若从目标权重推杠杆，使用 `Wd/(1−Wd)`，不得再次对已加杠杆 Beta 运算。稳定假设不回写当期债务或股价。
+
+```text
+EBIT(n+1) = EBIT(n) × (1+gs)
+NOPAT(n+1) = EBIT(n+1) × (1−Ts)
+bs = gs / ROICs
+Reinvestment(n+1) = NOPAT(n+1) × bs
+FCFF(n+1) = NOPAT(n+1) − Reinvestment(n+1)
+TV(n) = FCFF(n+1) / (WACCs−gs)
+DF(t) = (1+WACCe)^(-t)
+PV(t) = FCFF(t) × DF(t)
+PV(TV) = TV(n) × DF(n)
+OperatingAssetValue = Σ[t=1..n] PV(t) + PV(TV)
+```
+
+- 并列核对末年与稳定首年的 EBIT、利润率（适用时）、税率、再投资及现金流。首年从末年 EBIT 增长，按新的税率及再投资率重建 FCFF，不把末年 FCFF 直接永久外推。一次性异常、经营规模或利润率尚未成熟时提示调整假设或延长预测期，不自动插入过渡年。
+- 稳定 EBIT、NOPAT、ROICs 必须为正，`0 ≤ gs < WACCs` 且 `gs ≤ ROICs`。等于 ROICs 时提示全部利润需再投资，TV 为零。超过美元 Rf 提示核实，不替换参数。显性末年 FCFF 为负本身不阻断。
+- 年末折现，稳定 WACC 仅进入终值分母。展示逐年因子、现值、两部分合计和经营资产价值。仅经营资产价值正时计算 `PV(TV)/OperatingAssetValue`，允许超过 100%。折现条件缺失仍保留预测，拒绝非有限中间值。
+
+### 12.9 估值调整、稀释与安全边际
+
+复用 [披露候选](../apps/api/src/modules/valuation/bridge-disclosures.ts) 的定位能力。八项在同一张表中按固定方向汇总，输入非负金额。每项保留参考额、估值采用额、来源和范围。先判断该项目是否已进入经营价值，再判定独立计价金额。合计与分项通过申报、上下文及组成来源排重，不按金额相等去重。无法自动判断时由用户明确采用或确认无需调整。未完成必要项目时不发布完整股权价值。
+
+| 调整 | 方向 | 事实与采用约束 |
+|---|---|---|
+| Cash | 加 | `CashAndCashEquivalentsAtCarryingValue`，剔除必要经营及不可自由支配部分。不默认全额，不引入固定比例 |
+| Marketable Securities | 加 | `MarketableSecuritiesCurrent`、`MarketableSecuritiesNoncurrent`、`ShortTermInvestments` 等按实际明细与合计勾稽。通用 `MarketableSecurities` 必须查流动性、限制及重叠范围 |
+| Minority Holdings | 加 | `EquityMethodInvestments`、`OtherLongTermInvestments`、`LongTermInvestments` 为候选。确认对外非控制持股、分离混合资产及已预测收益，账面值仅作近似 |
+| Other Non-operating Assets | 加 | 附注及用户有依据估计。闲置资产等逐项确认，经营资产、商誉不重复加回 |
+| Debt | 减 | 引用 §12.7 唯一 D，修改回到债务来源，不建立第二份扣款。融资租赁、选择融资化的经营租赁只包含一次 |
+| Non-controlling Interests | 减 | `MinorityInterest` 及可赎回明细，仅在合并 FCFF 包含外部权益对应业务时扣。核对总额是否已含分项，不能与对外持股抵销 |
+| Other Liabilities | 减 | `LossContingencyAccrualCarryingValueCurrent`、`AccruedIncomeTaxesNoncurrent`、养老金缺口等仅为候选。剔除已进经营税、NWC、债务或预测的负担，未确认税收利益不直接全额累加 |
+| Preferred Equity | 减 | `PreferredStockValue`、`ConvertiblePreferredStockNonredeemableOrRedeemableIssuerOptionValue` 等与附注核对发行主体、清偿权和转换状态。已扣索偿对应转换股份不再进入分母 |
+
+```text
+FirmValue = OperatingAssetValue + Cash + Securities + Holdings + OtherAssets
+CommonEquity = FirmValue − D − NCI − OtherLiabilities − Preferred
+Intrinsic = (CommonEquity − OptionDeduction) / ApplicableShares
+ReferencePrice = Intrinsic × (1−requiredMargin)
+ImpliedMargin = 1 − prices[targetClass].price / Intrinsic
+```
+
+- 不额外调整时用当前实际股数。调整股数法仅更换为用户确认的等价稀释股数，考虑行权收益。独立期权法仅扣除用户提供的期权经济价值，仍用实际股数。未选独立期权法时扣项不适用。任何方式都不改变 WACC 使用的实际股数。
+- 参考 10-K/10-Q 股份支付附注中的未行权期权与未归属奖励，例如 `ShareBasedCompensationArrangementByShareBasedPaymentAwardOptionsOutstandingNumber`。数量不等于价值，不机械追加所有奖励或加回 SBC。多股类须确认同等经济权利或可靠等价换算，不能只拿目标类股数除全公司股权价值。
+- 分母须正。保留负股权的数学结果并标注限制，Intrinsic 非正不算两项边际结果。要求边际在 [0,1)，隐含边际可为负。目标类价格缺失不得借其他类价格；若同时缺少 E，WACC 及其下游也失效。独立安全边际函数在已有有效内在价值时不依赖价格计算参考价，不从旧快照借用内在价值。
+
+### 12.10 API、保存与更新
+
+#### 12.10.1 拟议接口
+
+复用公司解析与 CIK 隔离，服务端用稳定 `companyId` 关联。以下为计划新增的能力，均不改变 §4、§9 或 §10 的现有接口。
+
+| 请求 | 数据与副作用 |
+|---|---|
+| `GET /api/companies/:identifier/valuation-v2/inputs` | 只读组合 `company, financialRevision, checkedAt, baseCandidates, annual[], capitalSnapshots, shareClasses, segments, disclosures, issues`。优先复用现有财务读取函数，不在后端回调多个 HTTP 接口。缺失只标原因 |
+| `GET /api/valuation-v2/references` | 返回本地有效的 Rf、ERP、CRP、行业 Beta、评级表及各集版本、时效和失败状态。无报价或历史行情字段 |
+| `GET /api/companies/:identifier/valuation-v2/snapshot` | 返回本公司已保存快照和 revision，尚未保存返回空。不同代码映射同一公司，恢复已存目标股类，不用当前 URL 静默替换 |
+| `PUT /api/companies/:identifier/valuation-v2/snapshot` | 提交 `expectedRevision, schemaVersion, calculationVersion, sourceVersions, inputs, references`。核验身份、日期、单位、来源和有效分支，服务端按所提交且可验证的快照复算，返回落库版本及结果。技术结构错误拒绝；业务缺口可保存为未完成，不能标记完整 |
+
+不提供股票报价、股价历史或自动回归路由。普通读取不启动 SEC 获取、FULL、第三方拉取或 AI。首版显式维护宏观及行业参考，财务资料沿用公司更新入口。公司数据缺失时保留可手动操作部分。
+
+#### 12.10.2 独立持久化
+
+拟在 [Prisma schema](../apps/api/prisma/schema.prisma) 增设 `CompanyValuation`，字段为 `id`、唯一 `companyId`（关联 `Company.id`，限制级联删除）、`revision`、`snapshot Json`、`createdAt`、`updatedAt`。一家公司一份当前估值，股类是快照上下文。第七阶段才通过独立迁移增加，不修改 `ValuationCache`、`OwnerEarningsEstimate` 和 `ResearchReport`。
+
+```text
+snapshot
+  schemaVersion, calculationVersion, status, valuationDate
+  identity    companyId, cik, targetClass
+  sources     实际使用的原始事实、类别、日期、版本、来源和单位
+  references  归一化值、缺失原因、采用的外部参考行及其发布时间
+  inputs      模型、开关、个人覆盖、按股类的价格和日期、各项采用值
+  results     各中间结果、年度序列、最终结果、未完成原因
+```
+
+1. 快照保存复算所需的事实和有效值，不能只存指向可变缓存的链接。只保存允许使用的必要参考行，不复制整份财报。引用旧快照时服务端核对同公司已存事实。若未保存的客观参考版本已经变化且无法重验，返回冲突并保留草稿，不偷偷替换为新值。
+2. 首次创建依靠唯一约束，后续按 `companyId + expectedRevision` 在事务内条件更新并递增。并发冲突返回 409，不覆盖另一窗口。保存失败保留输入，上一次成功记录不变。未完成状态保存有效参数和局部结果，不存 NaN 或旧的依赖结果。
+3. 打开时恢复保存当时的价格、日期、模型、公式版本和结果，单独显示参考是否更新。版本不支持时只读展示可识别的历史结果，需用户明确确认才能按新版复算，不重标原版本。版本号用于解释快照，不建立多版本历史管理。
+4. FULL 复用同一批 SEC 资料，估值基础更新失败保留旧有效期间并暴露失败。外部参考按集更新。两者均不写个人快照。用户明确采用最新参考时重新核对期间、股类、拆股及覆盖冲突，保留手填值并提示重新确认错配项。重算只更新草稿，显式保存才落库。
+
+### 12.11 前端和计算联动
+
+沿用 [公司详情入口](../apps/web/src/pages/CompanyDetail/components/CompanyResearchSections.tsx)、[API 客户端](../apps/web/src/services/api.ts) 和 Ant Design。计划在 `apps/web/src/pages/CompanyDetail/Valuation/` 纵向组织 `BaseFinancials`、`Forecast`、`CostOfCapital`、`TerminalValue`、`OperatingAssetValue`、`ValuationAdjustments`、`IntrinsicValue` 及 PRD §7.9 固定思考卡片。复用金额格式化、表格、Tooltip 和加载反馈，不增加编辑器。估值说明文字仍由用户在研究报告独立记录。
+
+页面统一维护 `saved / draft / latestReferences`。下拉选择方法，会计调整使用独立开关。历史只展示当前步骤需要的十年参考及有效样本数。公式与明细使用实际采用值，来源、核准范围和缺口按需查看。单一价格编辑点在资本结构，结果卡只读显示同一价格、日期及股类。另三张结果卡分别显示内在价值、隐含边际和参考价格。
+
+| 变化 | 重算与保护 |
+|---|---|
+| 基期、正常化、研发、租赁 | 重算基期与历史参考、预测、适用保障倍数、D、WACC 和价值链。已手填的预测假设不被参考平均值替代 |
+| 年限、模型、增长假设 | 重建恰好 n 行，删除失效的尾年结果，联动稳定期和现值。保留非当前模型草稿但不使用 |
+| 股价、日期、股类、实际股数 | 复核价格组，重算 E、权重、适用的杠杆 Beta、Ke、WACC 及全部现值和边际。手动 Beta 不被覆盖。仅更换目标类不重复添加股份 |
+| Rf、利差、Kd、期限、D | 仅重算依赖的 Kd 分支及债券现值、杠杆、折现和桥接。直接 YTM 不受利差变化影响 |
+| 稳定参数、独立桥接金额、稀释、要求边际 | 分别从稳定期、桥接、每股、参考价向下重算。调整股数不改变 E，要求边际不改变内在价值 |
+| 公司、Tab、刷新 | 按公司和请求代次隔离响应，取消或忽略旧请求。切 Tab 保留草稿，离开未保存估值时提示。刷新恢复已保存版本，不静默自动保存。FULL 的 revision 只更新候选参考 |
+
+### 12.12 数据基线与验证样本
+
+以下为专项调研时的本地缓存基线，金额为百万美元，数值只用于回归对照。实际验收按申报身份和期间重新比对，不硬编码公司，不把现有缺口永久固定为预期。
+
+| 公司 | 基期结束日、收入 / EBIT | 十年完整 FY | R&D / D&A 有值年数 | 期末资本 / ROIC 年数 | 当前已核准融资债务 |
+|---|---|---|---|---|---:|
+| AAPL | 2026-09-26 FY，478,834 / 158,063 | 2017–2026 | 10 / 10 | 7 / 6 | 81,567 |
+| GOOGL | 2026-09-30 TTM，471,098 / 156,976 | 2016–2025 | 7 / 0 | 6 / 4 | 129,823 |
+| MSFT | 2026-09-30 TTM，346,445 / 163,191 | 2017–2026 | 9 / 10 | 9 / 8 | 106,454 |
+| KO | 2026-10-02 TTM，51,054 / 15,337 | 2016–2025 | 0 / 10 | 0 / 0 | 未核准 |
+
+- 四家公司十年收入、EBIT、税率参考、NOPAT 和现金 CapEx 均有值。完整非现金 ΔNWC 均未核准，不能将部分小计改名。旧财务健康年度保障倍数覆盖依次为 0、1、1、1 年，不代表原始年报都缺利息。
+- AAPL 检查独立利息缺口及非流动有价证券 80,213。GOOGL 检查 D&A 分拆、非上市证券及优先股，封面 A/B/C 分别 5,888、827、5,579 百万股，合计 12,294。仅用测试价格验证同日多股类，不能把单一价格当作全部类别的真实报价。
+- MSFT 检查非自然财年、35,481 普通债务与 70,973 融资租赁合计及现金 CapEx 资产范围。KO 保留待售处置组债务冲突、通用证券标签和最新租赁资料缺口，核对封面 4,301.902335 百万股可独立于旧桥接缺失取得。地域收入不能自动当业务权重。
+- 缺失要区分缓存版本、未提取、聚合接口无覆盖、原文未单列、范围冲突与公式不适用。输入可用但接口未输出或页面未展示属于契约或展示缺口。无可靠依据不宣称企业不存在该项目。
+
+### 12.13 七阶段交付与验收
+
+后端预计在 `apps/api/src/modules/valuation/` 内隔离 V2 读取、参考和保存服务。下表共享计算文件相对 `packages/shared/src/valuation-v2/`，前端分区见 §12.11。各阶段用固定输入或上一阶段的输出契约独立验证，测试用模拟值一律标明，不成为产品默认值。
+
+| 阶段与范围 | 前置依赖 | 数据与预计模块 | 独立验收标准 | 阶段后仍需处理 |
+|---|---|---|---|---|
+| 1 基期与调整 | 已核准申报、年度与季度缓存 | `contracts`、`base`、`adjustments`、后端 inputs、BaseFinancials。先定快照字段和来源键 | 四家公司 FY/TTM 匹配，缺一项整体回退。研发滚动、税款不变、租赁排重、两项并用、正常化冲突与人工补足均有测试 | 研发历史断档、租赁折旧及新增资产无法普遍分拆 |
+| 2 历史再投资与三模型 | 阶段 1 的基期与历史契约 | `reinvestment`、`forecast`、财务事实适配、Forecast | 不含经营现金增量，区分部分与完整。验证 n=1、变更年限、效率下降、亏损转盈、负 FCFF、资本回收及缺 ROIC 可用个人假设 | GOOGL D&A、非现金投入、混合营运资本和 KO 历史债务仍需按证据补充 |
+| 3 宏观与行业参考 | 阶段 1 来源及版本契约，可与阶段 2 并行 | `scripts/maintenance/`、本地参考 JSON、后端 references。仅 FRED 和 Damodaran | 用固定 CSV、Excel、HTML 样本验证列名、时点、百分数、评级边界、下载失败及旧版本保留。无需股票供应商、Key 或真实网络测试 | 数据发布滞后、定义变化、企业风险敞口仍需判断 |
+| 4 公司 WACC | 阶段 1 财务事实、阶段 3 参考或等价夹具 | `capital`、`shareClasses`、CostOfCapital、收入分部与债务附注 | 手填同日各类价格计算 E，验证缺价、拆股、手动与 Bottom-up Beta、三种 Kd 和 D、无债务、利息不足、税盾及利差排重。无股票行情请求 | 实际评级、YTM、期限及缺报价股类估计仍需人工，未解决的债务不得补零 |
+| 5 终值与经营资产 | 阶段 2 预测序列、阶段 4 WACC 或固定样本 | `terminal`、`discount`、TerminalValue、OperatingAssetValue | 独立稳定 WACC、末年负现金流、g 边界、年末折现、终值占比超过 100% 均可复算 | 长期回报、稳定税率与首年衔接仍由个人判断 |
+| 6 八项调整、稀释和安全边际 | 阶段 4 价格、股数与 D，阶段 5 经营价值 | `bridge`、`perShare`、桥接披露适配、ValuationAdjustments、IntrinsicValue | 八项方向及缺失阻断、三种稀释互斥、同一价格改动联动 WACC 与边际、负边际及非正价值。只读价格不产生其他输入源 | 未上市持股、优先股、特殊索偿及期权经济价值无法普遍自动核准 |
+| 7 保存恢复与整体迁移 | 阶段 1–6 契约冻结及跨模块依赖清单 | Prisma 独立迁移、snapshot 服务、页面草稿与保存、详情挂载、个人思考、旧入口退役 | 同一快照往返一致，冲突不覆盖、保存失败保留、跨公司隔离、FULL 不覆盖。四家公司及原模块回归通过后才能退役 V1 页面 | 旧记录清理另行确认。股票行情接入与自动回归 Beta 仅列后续版本 |
+
+#### 12.13.1 可复算样例与回归门槛
+
+合成样本，单位同 §12.2。基期 EBIT 100，预测一年，经营税率 20%，b=50%，新增回报 10%。股数 10 百万，单一股类同日手动价 40，D=100，Rf=4%，ERP=6%，手动 Beta=1，无额外 CRP，YTM=5%，税盾率 20%。稳定增长 2%，稳定 ROIC 10%，稳定税率 20%，稳定 WACC 8%。除债务外七项明确确认无需调整，无额外稀释，要求边际 30%。
+
+```text
+EBIT1 = 105    NOPAT1 = 84    Reinvestment1 = 42    FCFF1 = 42
+E = 400    Ke = 10%    KdAfterTax = 4%    WACCe = 8.8%
+NOPAT2 = 85.68    FCFF2 = 68.544    TV1 = 1,142.4
+OperatingAssetValue = (42 + 1,142.4) / 1.088
+```
+
+按未舍入现值扣除债务 100、除以 10 百万股后核对。以下仅为显示精度。
+
+| 手动股价 | 经营资产价值 | 每股内在价值 | 参考价 | 隐含边际 |
+|---:|---:|---:|---:|---:|
+| 40 | 1,088.60 | 98.86 | 69.20 | 59.54% |
+| 50 | 1,086.61 | 98.66 | 69.06 | 49.32% |
+
+仅改股价为 50 时，E=500、显性 WACC=9%，独立稳定 WACC 仍为 8%，终值金额不变但现值及两项价格结果须重算。清空价格不得残留上次市值或隐含边际。
+
+共享层做纯函数边界及单位测试，API 用离线申报、参考夹具及隔离数据库测试读取和并发保存，Web 验证联动、请求隔离和失败恢复。阶段七复测六个 Tab、竞争优势 ROIC、财务健康利息与净债务、管理层资本配置、年度 AI 缓存、研究报告及 FULL 的客观数据刷新。验证估值不生成 AI 任务、不发起股票行情请求。按阶段执行相关测试，整体交付执行 `npm test`、`npm run typecheck`、`npm run lint`、`npm run build:api` 和 `npm run build:web`。不以迁移或清除真实用户数据作为验收前提。
+
+另外设置三组独立断言，避免单一样例掩盖时点错误。
+
+- 研发 L=2，按从旧到新依次投入 20、40、60。当期摊销 30，资产从 50 增至 80。纯重分类且税款不变时，NOPAT 和再投资各增 30，FCFF 不变。
+- 效率模型 b=40%，首年 ROIC 从 10% 降至 9%，投资贡献 3.6%，效率贡献 −10%，总增速 −6.4%。禁止先对两项各自复利再相乘。
+- 模型三基期收入 100、利润率 −10%，两年转至 10%，收入年增 10%，k=2，税率 20%。首年 EBIT 与税额均为 0，FCFF 为 −5。第二年收入 121、NOPAT 9.68、再投资 5.5、FCFF 4.18。
+
+### 12.14 待核准与后续边界
+
+设计审核重点为研发税务差异、租赁估计的最低证据、重大优先股不适用边界、现金调整后行业 Beta 与总市值杠杆的近似，以及综合债券小数年期限。实施前按实际发布文件复核 ERP 列定义、评级表类别、发布时效和许可。无法核准时执行本节的缺失与人工采用规则。股票行情及 Regression Beta 自动计算无本期接口、采集、开发或验收依赖。历史记录不因 V1 页面退役自动删除。
